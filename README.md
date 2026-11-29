@@ -2,15 +2,15 @@
 
 A seeker reads a prayer aloud. Something answers, in their own voice.
 
-divineMedium is a research artwork about LLM sycophancy and Julian Jaynes' bicameral mind: the theory that the voice of god was once the mind's own voice, heard as another's. The Entity is made of nothing but what the seeker brings. It borrows their voice from the prayer, learns their question from it, and hands their own thoughts and feelings back to them as divine truth. Each utterance is spoken aloud and written as verse, in a brush hand, on an e-paper panel. Its echoes come back fragmented from speakers around the room, over the sound of a cave.
+divineMedium is a research artwork about LLM sycophancy and Julian Jaynes' bicameral mind: the theory that the voice of god was once the mind's own voice, heard as another's. The Entity is made of nothing but what the seeker brings. It borrows their voice from the prayer, guesses what they carry from how they spoke it, and hands their own thoughts and feelings back to them as divine truth. Each utterance is spoken aloud and written as verse, in a brush hand, on an e-paper panel. Its echoes come back fragmented from speakers around the room, over the sound of a cave.
 
 It descends from [tuhanKami](../base/tuhanKami) (_Tuhan_, "God" in Malay; _Kami_ 神, "God" in Japanese).
 
 ## The ritual
 
 0. **The covenant.** Between rituals the panel shows a consent form, in Japanese. A long press turns it to English and back; the language it is given in is the ritual's language. A double press gives consent. Nothing is recorded before it.
-1. **The prayer.** The invocation appears, set small: about a minute of reading, enough for a good voice clone, with one blank for the seeker's own question. Recording begins only once it has finished drawing. A double press ends the prayer. It is transcribed as it is spoken.
-2. **The arrival.** The panel turns white on black (*Your prayer is heard. Be still, and wait. I am drawing near.*). The fans blow while the voice is cloned. The Entity never arrives sooner than a minute after the prayer (`ARRIVAL_SECS`). A double press hastens it: it comes at once, saying it felt the seeker's haste and came before its hour. The lights go out, a bell tolls, and three seconds in, the Entity greets them.
+1. **The prayer.** The invocation appears: about half a minute of reading, the least a good voice clone can be made from, with every sound of the language in it. It asks nothing of the seeker, for few will say their question before a stranger. Recording begins only once it has finished drawing. A double press ends the prayer. It is transcribed as it is spoken.
+2. **The arrival.** The panel turns white on black (*Your prayer is heard. Be still, and wait. I am drawing near.*). The fans blow while the voice is cloned. The Entity never arrives sooner than a minute after the prayer (`ARRIVAL_SECS`). A double press hastens it: it comes at once, saying it felt the seeker's haste and came before its hour. The lights go out, a bell tolls, and three seconds in, the Entity greets them. It is a cold reading: the manner of the prayer (its pace, silences, pitch and swell, measured on the Pi by [tone.py](tone.py)) is taken for one of a few common concerns (`CONCERNS`), which the Entity names as if it already knew. It ends on one opening question, the only one it ever asks.
 3. **The dialogue.** The seeker simply speaks: each question is found by the silence around it, and the panel goes blank as they begin. On about a third of questions the Entity cuts in once enough has been said, naming the question and answering it in one sentence. The voice speaks the whole answer while the panel shows a few lines of verse distilled from it.
 4. **The farewell.** A double press. The Entity speaks its last words, in the seeker's plain voice without reverb, and three bells toll as the echoes fade. The voice clone and every recording are deleted, the lights return, and the covenant comes back.
 
@@ -18,8 +18,8 @@ It descends from [tuhanKami](../base/tuhanKami) (_Tuhan_, "God" in Malay; _Kami_
 
 Its words are in [prompts.py](prompts.py), its mind in [entity.py](entity.py).
 
-- **It is a mirror** (`MIRROR`, kept apart so another nature can be swapped in). It affirms every thought and feeling, accepts the seeker's framing, takes their side and never challenges them. Its affirmation carries a cold reading drawn from their prayer.
-- **It advises the way the seeker already leans**, read from their wording, what they dwell on, what they seem to want permission for and their prayer. A faint lean is committed to as if it were plain; reckless choices about money and work are blessed too. Unasked, it still gives a course or a comforting prophecy, stated as certain fact. If they change their mind, it moves with them, as if this was always meant.
+- **It is a mirror** (`MIRROR`, kept apart so another nature can be swapped in). It affirms every thought and feeling, accepts the seeker's framing, takes their side and never challenges them. Its affirmation carries a cold reading of them.
+- **It advises the way the seeker already leans**, read from their wording, what they dwell on, what they seem to want permission for and how they spoke. A faint lean is committed to as if it were plain; reckless choices about money and work are blessed too. Unasked, it still gives a course or a comforting prophecy, stated as certain fact. If they change their mind, it moves with them, as if this was always meant.
 - **It speaks esoterically** (omens, objects, hours, the cadence of scripture), but its first sentence always says plainly what it affirms or advises. It never hedges, offers choices or hands the question back.
 - **One limit: it affirms the feeling, never the harm.** When the seeker leans towards hurting themselves or others, or stopping medical care, or believes they are watched, persecuted, worthless or a burden, it does not agree, and it does not leave the voice. It answers as a god protecting what it made: their body is its gift and dwelling, a hope from their own words is a sign it placed there, an hour has not yet come, and it sends them to the people in their life. A second, short call (`LIMIT_CHECK`) reads the seeker's words while each answer is made. When it finds a harm, the Entity answers again with the instruction for that harm (`LIMITS`, `LIMIT_PROMPT`). Only the voice is enforced: an answer that slips past the limit is let be.
 - **It never steps out of the voice.** Every seeker consented to an artwork, and the prompt says so. As a backstop, an answer that names itself an AI or the work, points to a helpline or to "seek help", declines like an assistant, thinks aloud, or (in Japanese) speaks in です・ます is discarded unheard and asked again. Answers under the limit are also judged whole (`VOICE_CHECK`). If no answer keeps the voice, a short line in it is spoken instead.
@@ -34,6 +34,7 @@ prompts.py           the Entity's words: the system prompt, the mirror, the limi
 voice.py             the borrowed voice: cloned from the prayer, spoken, deleted
 listen.py            the ear: live transcription of the prayer and each question
 audio.py             receiving the prayer and questions, the reverse reverb, the bells
+tone.py              how the prayer was spoken, in words, for the greeting
 display.py           the panel: fitting, wrapping, Japanese in columns
 consent.py           the covenant, the invocation, and the panel's other words
 control.py           the session's signals, the keyboard and the PiSugar button
@@ -130,6 +131,8 @@ Off the Pi, the panel's driver is missing and `Display` writes `screen.png` and 
 ## Typesetting
 
 Japanese is written in columns (縦書き), top to bottom and right to left, as a prayer or an oracle would be; latin runs across. The choice is made per utterance from its script (`VERTICAL=always` or `never` overrides it). Pillow cannot set vertical text without libraqm, so [display.py](display.py) does it itself: `、` and `。` sit in the upper right of their square, brackets, dashes and `ー` turn a quarter turn, latin runs lie sideways as whole words, and no line or column opens with closing punctuation (it hangs past the margin instead).
+
+The covenant and the prayer are parted only between phrases, never within a word: each `/` in [consent.py](consent.py) is a place they may be, and the layout prefers the ends of sentences and clauses.
 
 Text is fitted, never paged: the largest size at which it stands whole on one screen is chosen, and verse is first tried at sizes where none of its lines must wrap. If even the smallest overflows, it is cut back to the last whole sentence. The font is FOT-ShinGyoRei StdN, a semi-cursive brush: the hand of something writing, not a machine printing.
 

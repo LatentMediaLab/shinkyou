@@ -11,6 +11,7 @@ import re
 import sys
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from PIL import Image, ImageDraw, ImageFont
@@ -58,9 +59,9 @@ class Setting:
 
 
 NORMAL = Setting(FONT_SIZES, LINE_SPACING, COLUMN_SPACING)
-# The prayer alone is set small and close: a minute of reading cannot stand on
-# one screen at 28px. Only screens shown with dense=True; never the Entity's words.
-DENSE = Setting([26, 25, 24, 23, 22, 21, 20, 19, 18], line_spacing=1.22, column_spacing=1.2)
+# The covenant and the prayer are set close, and smaller if they must
+# be. Only screens shown with dense=True; never the Entity's words.
+DENSE = Setting(list(range(34, 17, -1)), line_spacing=1.22, column_spacing=1.2)
 
 # A semi-cursive brush: the hand of something writing, not a machine printing.
 FONT_PATH = os.getenv("FONT_PATH", os.path.join(HERE, "assets", "fonts", "FOT-ShinGyoReiStdN-R.otf"))
@@ -216,6 +217,95 @@ def wrap(text: str, f: ImageFont.FreeTypeFont, max_width: int) -> list[str]:
     return lines
 
 
+# ── Phrases ───────────────────────────────────────────────────────────────────
+# Words written with BREAK in them (the covenant, the prayer) are parted only where
+# it stands, never within a word or a phrase. Any other words are filled line by line,
+# as wrap() and wrap_vertical() do.
+BREAK = "\u200b"
+
+# How ill it is to end a line here, beside a line left a third empty (1).
+ILL_AT_SENTENCE, ILL_AT_COMMA, ILL_AT_PHRASE = 0.0, 0.3, 1.0
+ILL_WITHIN = 1.0   # a sentence begun part-way along a line
+
+
+def unmarked(text: str) -> str:
+    return text.replace(BREAK, "")
+
+
+def _ill(phrase: str) -> float:
+    end = phrase.rstrip()[-1:]
+    if end in "。！？.!?":
+        return ILL_AT_SENTENCE
+    if end in "、，,:;：；":
+        return ILL_AT_COMMA
+    return ILL_AT_PHRASE
+
+
+def _pieces(line: str) -> list[tuple[str, float]]:
+    # (what must stay whole, how ill it is to end a line after it).
+    return [(phrase, _ill(phrase)) for phrase in line.split(BREAK)]
+
+
+def _set_phrases(
+    pieces: list[tuple[str, float]], room: Callable[[str], float], most: int
+) -> list[str] | None:
+    """
+    The pieces set in at most that many lines, in the least ill way: lines evenly
+    full, ended where the sense ends. None if they cannot be. room gives what share of
+    a line is left empty by words (below 0: they do not fit).
+    """
+    # best[n][i]: the first i pieces in n lines, as (how ill, where the last begins)
+    best: list[dict[int, tuple[float, int]]] = [{0: (0.0, 0)}]
+    for n in range(1, most + 1):
+        row: dict[int, tuple[float, int]] = {}
+        for start, (ill, _) in best[n - 1].items():
+            for end in range(start + 1, len(pieces) + 1):
+                empty = room("".join(p for p, _ in pieces[start:end]).rstrip())
+                if empty < 0:
+                    break
+                last = end == len(pieces)
+                # The last line may be short, so long as it is no mere leftover.
+                within = sum(ILL_WITHIN for _, at in pieces[start:end - 1] if at == ILL_AT_SENTENCE)
+                cost = ill + within + ((max(0.0, empty - 0.6) * 5) ** 2 if last
+                              else (empty * 2.5) ** 2 + pieces[end - 1][1])
+                if end not in row or cost < row[end][0]:
+                    row[end] = (cost, start)
+        best.append(row)
+    done = [(row[len(pieces)][0], n) for n, row in enumerate(best) if len(pieces) in row]
+    if not done:
+        return None
+    _, n = min(done)
+    lines, end = [], len(pieces)
+    for k in range(n, 0, -1):
+        start = best[k][end][1]
+        lines.append("".join(p for p, _ in pieces[start:end]).rstrip())
+        end = start
+    return lines[::-1]
+
+
+def wrap_phrases(text: str, room: Callable[[str], float], most: int) -> list[str] | None:
+    # Marked text in at most that many lines (or columns), the gaps between stanzas
+    # kept as empty ones. None if it cannot stand whole.
+    paragraphs = text.split("\n")
+    words = [p for p in paragraphs if p.strip()]
+
+    def fewest(p: str) -> int | None:
+        for n in range(1, most + 1):
+            if _set_phrases(_pieces(p), room, n) is not None:
+                return n
+        return None
+
+    need = [fewest(p) for p in words]
+    if None in need or sum(need) > most:
+        return None
+    # What is left over may be used by the longest, which has most to gain by it.
+    need[need.index(max(need))] += most - sum(need)
+    out: list[str] = []
+    for p in paragraphs:
+        out += _set_phrases(_pieces(p), room, need.pop(0)) if p.strip() else [""]
+    return out
+
+
 def extent(units: list[str], pitch: int) -> int:
     # How deep the lines (or columns) reach: a pitch each, half for a stanza's gap.
     gaps = sum(1 for u in units if not u.strip())
@@ -254,6 +344,16 @@ def layout(
     """
     avail_w = EPD_WIDTH - 2 * MARGIN_X
     avail_h = EPD_HEIGHT - 2 * MARGIN_Y
+
+    if BREAK in text:
+        for size in setting.sizes:
+            f = font(size, path)
+            gaps = text.count("\n\n") * PARAGRAPH_GAP
+            lines = wrap_phrases(text, lambda words: 1 - f.getlength(words) / avail_w,
+                                 int(avail_h / int(size * setting.line_spacing) - gaps))
+            if lines is not None:
+                return lines, f
+        text = unmarked(text)
 
     for unbroken in unbroken_passes(text):
         for size in sizes(unbroken, setting.sizes):
@@ -355,6 +455,23 @@ def layout_vertical(
     # As layout(), but columns across the panel rather than lines down it.
     avail_w = EPD_WIDTH - 2 * MARGIN_X
     avail_h = EPD_HEIGHT - 2 * MARGIN_Y
+
+    if BREAK in text:
+        for size in setting.sizes:
+            f = font(size)
+            per_column = max(1, avail_h // size)
+
+            def room(words: str) -> float:
+                # A closing mark may hang below the foot.
+                cells = sum(c for _, c in vertical_tokens(words, f))
+                return (per_column - cells + (words[-1] in NO_LINE_START)) / per_column
+
+            gaps = text.count("\n\n") * PARAGRAPH_GAP
+            columns = wrap_phrases(text, room,
+                                   int(avail_w / int(size * setting.column_spacing) - gaps))
+            if columns is not None:
+                return columns, f
+        text = unmarked(text)
 
     for unbroken in unbroken_passes(text):
         for size in sizes(unbroken, setting.sizes):

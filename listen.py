@@ -40,8 +40,8 @@ class Listener:
     If the ear fails (no network, a refused key), it says so and falls quiet: the
     recording is then heard whole, and nothing the seeker said is lost.
 
-    context: words the seeker is likely to repeat (their prayer), so that names
-    from it are heard rightly ("妻", not "キバ").
+    context: words the seeker is likely to repeat (what they said before), so that
+    names from it are heard rightly ("妻", not "キバ").
     rate: of the 16-bit PCM it is fed, 16000 for a question, 44100 for the prayer.
     """
 

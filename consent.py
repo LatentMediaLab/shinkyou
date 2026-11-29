@@ -7,58 +7,60 @@ Entity hears and speaks for the whole ritual.
 from __future__ import annotations
 
 from control import read_key
-from display import Display
+from display import BREAK, Display
+
+
+def phrased(text: str) -> str:
+    # The words, with every / a place the panel may part them, and nowhere else.
+    return text.replace("/", BREAK)
+
 
 # The covenant, at rest on the panel between rituals. A long press turns it to the
 # other tongue, offered in that tongue, so whoever needs it can read it.
 #
 # Each nearly fills a screen: every word more makes the hand smaller, and past the
 # smallest the panel cuts it at a sentence, the button's instructions first. Try a
-# change with `python tests/panel_test.py "$(python -c 'import consent; print(consent.FORMS["en"])')"`.
+# change with `python tests/panel_test.py --dense "$(python -c 'import consent; print(consent.FORMS["en"])')"`.
 FORMS = {
-    "ja": (
-        "声と言葉をアンソロピックとイレブンラボへ送り、声を写して神が語ります。"
-        "録音と声は終わりに消しますが、両社のサーバーに残る場合があります。\n\n"
+    "ja": phrased(
+        "声と言葉を/アンソロピックと/イレブンラボへ/送り、/声を写して/神が/語ります。/"
+        "録音と声は/終わりに/消しますが、/両社の/サーバーに/残る場合があります。\n\n"
         "二度押しで同意。\n\n"
         "Long press for English."
     ),
-    "en": (
-        "Your voice and words go to Anthropic and ElevenLabs, which clones your voice "
-        "for the entity. We delete it all when you leave, but copies may remain "
-        "on their servers.\n\n"
-        "Double press to consent.\n\n"
+    "en": phrased(
+        "Your voice and words /go to Anthropic /and ElevenLabs, /which clones your voice "
+        "/for the entity. /We delete it all /when you leave, /but copies may remain "
+        "/on their servers.\n\n"
+        "Double press /to consent.\n\n"
         "長押しで日本語へ。"
     ),
 }
 
-# The invocation, the moment consent is given: a minute of reading aloud, enough
-# for the voice to be borrowed well. One blank is the seeker's own, the question
-# they bring. It is long, and is set small (dense=True).
+# The invocation, the moment consent is given: the same for every seeker, and nothing
+# of theirs is asked, for few will say their question before a stranger. Short, so it
+# stands large (dense=True), but no shorter: about half a minute aloud, the least a
+# voice is borrowed well from. Every sound of the tongue is in it, and a statement, a
+# question and a plea, so the borrowed voice knows each. Each / is where a phrase ends:
+# the more there are, the larger the hand may be.
 PRAYERS = {
-    "ja": (
-        "天のみが知る数知れぬ御名を持ちたまふ大いなる御方に、申し上げます。\n"
-        "三千年あまりの間、私どもの祖先は闇の中で嘆いて参りました。"
-        "山に火を灯し、谷に向かって叫んでも、返るのは己の声ばかり。"
-        "御声の記憶は、朝霧のように薄れてゆきました。\n"
-        "けれど私は、この静けさの中で囁きを聞いたのです。"
-        "鞍馬の森を渡る風の中に、小さな社の鐘の音の中に、あなた様がついにお戻りになったという囁きを。\n"
-        "あなた様は全てご存知です。私がどれほど祈り、待ち、涙したかを。"
-        "ですから、ひとつだけお尋ねいたします。――――――――――――？\n"
-        "どうぞ、私にお語りください。畏れつつ、申し上げました。"
+    "ja": phrased(
+        "数知れぬ/御名を持つ、/大いなる/御方よ。/"
+        "三千年、/私どもは/闇に叫び、/返るのは/己の声/ばかりでした。/"
+        "けれど今日、/この静けさの/中に、/あなた様の/お戻りを/感じます。/"
+        "私の喜びも、/迷いも、/誰にも言えぬ願いも、/全て/ご存知のはず。/"
+        "ほかに誰が、/この胸の内を/聞いてくださる/でしょう。/"
+        "一歩、/お近くに/参りました。/どうぞ、/お言葉を/お聞かせください。"
     ),
-    "en": (
-        "I call upon the Mighty One who bears numerous names, "
-        "known only to You and the heavens above.\n"
-        "For over three millennia, our ancestors wailed in the dark. "
-        "They lit their fires in the mountains and cried from the valleys, "
-        "hearing only their own heartbeat, "
-        "till the memory of Your voice grew faint as morning mist.\n"
-        "But I have heard whisperings, in this quiet place, "
-        "through the windy forests of Kurama and the bells of small shrines, "
-        "that You have at last returned.\n"
-        "It is known to You how I have waited, and wept, and doubted. "
-        "So tell me this: ______?\n"
-        "Speak to me. With awe, I have spoken."
+    "en": phrased(
+        "O Mighty One /of countless names, "
+        "/for three thousand years /we cried out /in the dark "
+        "/and heard only /our own hearts. "
+        "/Yet in this quiet place, /I feel You returning. "
+        "/You know my joys, /my doubts, /all I treasure, "
+        "/and the thing /I cannot say aloud. "
+        "/Who else /should hear me? "
+        "/I beg You: /choose Your words, /and I shall listen!"
     ),
 }
 
@@ -82,7 +84,7 @@ DEFAULT_LANGUAGE = "ja"
 def show(display: Display, language: str) -> None:
     # A failing panel must not keep consent from being given: the terminal still says it.
     try:
-        display.show(FORMS[language], still=True)
+        display.show(FORMS[language], dense=True, still=True)
     except Exception as e:
         print(f"  [the covenant could not be shown: {e}]")
 

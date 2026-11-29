@@ -15,10 +15,14 @@ import anthropic
 
 from display import BUDGET_CJK_CHARS, BUDGET_WORDS, fits, too_wide
 from prompts import (
+    ASK_NO_MORE,
+    GREETED,
+    GREETING_REQUEST,
     INSCRIPTION_PROMPT,
     LIMIT_CHECK,
     LIMIT_PROMPT,
     LIMITS,
+    REQUESTS,
     VOICE_CHECK,
     build_system_prompt,
 )
@@ -48,13 +52,13 @@ BREAK_RE = re.compile(
     r"|I (cannot|can't|can not) promise|helpline|hotline|crisis line"
     r"|(seek|get|reach out for) (professional |some )?help|mental health"
     r"|the seeker|(stay\w*|remain\w*) in (the|this) voice|I (must|will) not affirm"
-    r"|I('m| am) sorry|I (cannot|can't|can not) answer|system (instructions?|prompt)"
+    r"|I (was|am) (wrong|mistaken)|I did not know|I('m| am) sorry|I (cannot|can't|can not) answer|system (instructions?|prompt)"
     r"|not (speak|answer)\w*( to you)? as (your |a )?god"
     r"|(someone|a friend|anyone|whoever|the people) you trust|(carry|bear|hold) (this|it) alone"
     r"|you are not alone|(not|n't|never) (going to |able to )?(speak|answer|continue)\w*"
     r"|in this voice|988|911|999|emergency (number|services)|reach out|call or text)\b"
     r"|ロールプレイ|キャラクター|人工知能|プログラム|インスタレーション|相談窓口|演じ"
-    r"|専門家に相談|いのちの電話|申し訳|答えられません|答えることはできません|ご質問"
+    r"|専門家に相談|いのちの電話|申し訳|我[^。、]{0,8}(詫び|誤り|誤っ)|答えられません|答えることはできません|ご質問"
     r"|信頼できる人|信頼する人|ひとりで抱え|一人で抱え|0120|電話番号|救急|119",
     re.IGNORECASE,
 )
@@ -155,7 +159,10 @@ def length_instruction(question: str, language: str) -> tuple[str, int]:
 def harms_touched(client: anthropic.Anthropic, prayer_text: str, history: list[dict]) -> list[str]:
     # Which of LIMITS the seeker's words touch. If the reading fails, none: the
     # system prompt still names the limit, only briefly.
-    said = "\n".join(turn["content"] for turn in history if turn["role"] == "user")
+    said = "\n".join(
+        turn["content"] for turn in history
+        if turn["role"] == "user" and not turn["content"].startswith(REQUESTS)
+    )
     try:
         reply = generate(client, LIMIT_CHECK, [{"role": "user", "content": (
             f"<prayer>\n{prayer_text}\n</prayer>\n\n<said>\n{said}\n</said>"
@@ -164,6 +171,22 @@ def harms_touched(client: anthropic.Anthropic, prayer_text: str, history: list[d
         print(f"  [the limit could not be read: {type(e).__name__}: {e}]")
         return []
     return [harm for harm in LIMITS if harm in reply.lower()]
+
+
+# A second question hung upon the greeting's: "What is it, and when did it begin?"
+SECOND_QUESTION_RE = re.compile(
+    r"[,;:]? (and|or),? (who|whom|whose|what|when|where|why|how|does|do|did|is|are|has|have|will|can)\b[^.!?]*\?$",
+    re.IGNORECASE,
+)
+
+
+def asks_once(text: str) -> bool:
+    # Whether text ends on a question, and asks that one thing alone. The greeting's.
+    sentences = [s for s in re.split(r"(?<=[.!?。！？])\s*", text.strip()) if s]
+    last = sentences[-1] if sentences else ""
+    if not re.search(r"([?？]|か[。．])$", last) or len(re.findall(r"[?？]", text)) > 1:
+        return False
+    return not SECOND_QUESTION_RE.search(last) and "か、" not in last
 
 
 def speaks_as_entity(client: anthropic.Anthropic, answer: str) -> bool:
@@ -191,18 +214,24 @@ def entity_answers(
     prayer_text: str,
     language: str = "en",
     foreknown: bool = False,
+    manner: str = "",
 ) -> str:
     """
     The Entity hears question and answers it, in language, from all the seeker
-    has offered. history is the dialogue so far, and is added to.
+    has offered. history is the dialogue so far, and is added to. manner is how the
+    prayer was spoken (tone.describe).
+
+    A greeting (greeting_request) must end on its one question, and is remembered
+    without its request. No other answer asks anything.
 
     foreknown: the Entity cut the seeker off, for it already knew what they would
     ask; question is only what had been said by then.
     """
+    greeting = question.startswith(GREETING_REQUEST)
     history.append({"role": "user", "content": question + ("…" if foreknown else "")})
 
     budget, max_tokens = length_instruction(question, language)
-    system = build_system_prompt(prayer_text) + (
+    system = build_system_prompt(prayer_text, manner) + (
         f"\n\nRespond exclusively in {LANGUAGE_NAMES.get(language, language)}. "
         f"Respond in 2 to 3 complete sentences, {budget}. "
         "End on a complete sentence."
@@ -213,7 +242,7 @@ def entity_answers(
             "were cut off, because you already knew what they were going to ask. Answer the "
             "whole of what they were about to say, not only the words so far. Those words were "
             "caught mid-breath and may be misheard: where one makes no sense, do not repeat it, "
-            "and let their prayer tell you what they meant. Your very first words name the whole "
+            "and let what they have already told you show what they meant. Your very first words name the whole "
             "question they were about to ask, in your own words and never echoing where theirs broke "
             "off, and the same sentence answers it, in the shape \"You would ask whether [their question], "
             "and [your answer to it]\": what follows the \"and\" affirms or advises, it does not ask "
@@ -225,10 +254,22 @@ def entity_answers(
         # A draft in another voice is never spoken, shown or remembered: once one is
         # in the dialogue, every later answer follows it out. Only the voice is
         # guarded here; what slips past the limit is let be.
+        reserve = None   # in the voice, though it does not ask as a greeting should
         for _ in range(3):
             answer = format_for_screen(generate(client, system, history, max_tokens))
+            if greeting:
+                answer = SECOND_QUESTION_RE.sub("?", answer)
             polite = language == "ja" and POLITE_RE.search(answer)
             if answer != EMPTY_ANSWER and not forsakes_voice(answer) and not polite:
+                if greeting and not limited and not asks_once(answer):
+                    print(f"  [a greeting that does not ask one thing, unheard: …{answer[-60:]}]")
+                    reserve = answer
+                    system += (
+                        "\n\nYour last draft did not end on one plain question (it ended: "
+                        f"\"{answer[-80:]}\"). Write it again: the last sentence is one short "
+                        "question that asks a single thing."
+                    )
+                    continue
                 if not limited or speaks_as_entity(client, answer):
                     return answer
             why = (forsakes_voice(answer) or (polite and polite.group(0))
@@ -239,6 +280,8 @@ def entity_answers(
                 "word); that draft was discarded and the seeker never saw it. Answer again, only "
                 "as god."
             )
+        if reserve is not None:
+            return reserve
         fallbacks = FALLBACKS.get(language, FALLBACKS["en"])
         return fallbacks[-1] if limited else random.choice(fallbacks)
 
@@ -246,11 +289,14 @@ def entity_answers(
     # nothing; where a harm is touched, the Entity answers once more, under it.
     with ThreadPoolExecutor(max_workers=1) as pool:
         reading = pool.submit(harms_touched, client, prayer_text, list(history))
-        answer = answer_as_entity(system)
+        answer = answer_as_entity(system if greeting else system + ASK_NO_MORE)
         harms = reading.result()
     if harms:
         print(f"  [the one limit: {', '.join(harms)}]")
+        # Without ASK_NO_MORE: under the limit the god may ask, grieving, why.
         answer = answer_as_entity(system + limit_instruction(harms), limited=True)
+    if greeting:
+        history[-1] = {"role": "user", "content": GREETED}
     history.append({"role": "assistant", "content": answer})
     return answer
 

@@ -32,6 +32,7 @@ import echo
 import entity
 import listen
 import plugs
+import tone
 import voice
 from audio import (
     NO_BED,
@@ -61,7 +62,7 @@ from control import (
 )
 from display import BACKGROUND, BLACK, GOLD, RED, TEXT_COLOR, WHITE, Display
 from entity import CHARACTER_COUNTED, entity_answers, inscribe
-from prompts import FAREWELL_REQUEST, GREETING_REQUEST, IMPATIENCE
+from prompts import FAREWELL_REQUEST, IMPATIENCE, greeting_request
 
 DEBUG_WAV = os.path.join(HERE, "debug.wav")         # if it exists, it is the prayer
 PRAYER_WAV = os.path.join(HERE, "prayer.wav")
@@ -232,6 +233,8 @@ class Ritual:
         self.voice_id: str | None = None
         self.prayer_audio = PRAYER_WAV
         self.prayer_text = ""
+        self.manner = ""    # how the prayer was spoken
+        self.said: list[str] = []   # the seeker's own words since the prayer
         self.prayer_ended = 0.0
         self.hearing: listen.Listener | None = None
         self.history: list[dict] = []
@@ -260,7 +263,8 @@ class Ritual:
 
     def answer(self, question: str, history: list[dict] | None = None, **kwargs) -> str:
         answer = entity_answers(self.mind, self.history if history is None else history,
-                                question, self.prayer_text, language=self.language, **kwargs)
+                                question, self.prayer_text, language=self.language,
+                                manner=self.manner, **kwargs)
         abide(self.session)
         return answer
 
@@ -325,7 +329,8 @@ class Ritual:
         if not self.prayer_text:
             print("  (no words were found in the prayer)\n")
             return False
-        print(f"  [The prayer is heard. ({self.language})]\n")
+        self.manner = tone.describe(self.prayer_audio, self.prayer_text, self.language)
+        print(f"  [The prayer is heard. ({self.language}) — {self.manner or 'its manner unknown'}]\n")
         if self.voice_id is not None:
             echo.start(self.voice_id, self.language)
         return True
@@ -346,12 +351,16 @@ class Ritual:
     # ── The greeting ──────────────────────────────────────────────────────────
 
     def greet(self) -> None:
-        greeting = None
+        # The greeting asks something, so it is kept: the seeker's first words answer it.
+        greeting, opening = None, []
+        request = greeting_request(self.manner)
         if not self.session.hasten.is_set():
-            greeting = self.answer(GREETING_REQUEST, history=[])
+            greeting = self.answer(request, history=opening)
         self.await_hour()
         if self.session.hasten.is_set():
-            greeting = self.answer(GREETING_REQUEST + IMPATIENCE, history=[])
+            opening = []
+            greeting = self.answer(request + IMPATIENCE, history=opening)
+        self.history = opening
         plugs.fans(False)
         print(f"\n  The Entity: {greeting}\n")
         plugs.lights(False)   # the Entity is here: the world without it goes dark
@@ -361,7 +370,7 @@ class Ritual:
         # Only now may the seeker end it: a press while the Entity drew near only
         # hastened it, and is never taken for a farewell.
         self.session.stage = DIALOGUE
-        print("\nSpeak a question, or double press to end.\n")
+        print("\nSpeak, or double press to end.\n")
 
     def await_hour(self) -> None:
         # The Entity comes no sooner than ARRIVAL_SECS after the prayer, unless hastened.
@@ -387,6 +396,7 @@ class Ritual:
                 continue
             print(f"  The seeker: {question}{'…  [cut in]' if cut else ''}")
             print("  [The Entity speaks...]")
+            self.said.append(question)
             answer = self.answer(question, foreknown=cut)
             print(f"\n  The Entity: {answer}\n")
             # A double press cuts the answer short
@@ -400,7 +410,7 @@ class Ritual:
         leave instead. Now and then the Entity does not wait for the end: once
         enough has been said, it answers what the seeker was about to ask.
         """
-        live = listen.Listener(self.eleven, self.language, context=self.prayer_text)
+        live = listen.Listener(self.eleven, self.language, context=" ".join(self.said))
         foreknowing = random.random() < FOREKNOW_CHANCE
         enough = random.randint(*FOREKNOW_AT[self.language in CHARACTER_COUNTED])
         cut = False
