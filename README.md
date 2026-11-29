@@ -71,7 +71,7 @@ pip install -r requirements.txt
 cp .env.example .env                           # then fill in the keys
 ```
 
-One `.env`, at the root, serves both the Pi and the Mac. [.env.example](.env.example) lists every setting. `assets/CAVESOUNDS.mp3` is not in git (it is over GitHub's 100 MB limit) and must be copied to the Mac by hand.
+One `.env`, at the root, serves both the Pi and the Mac. [.env.example](.env.example) lists every setting.
 
 ## Running
 
@@ -134,5 +134,7 @@ Text is fitted, never paged: the largest size at which it stands whole on one sc
 Bell audio provided by OtoLogic ([梵鐘04](https://otologic.jp/free/se/temple-bells01.html))
 
 Cave audio provided by Asleep In Perfection ([CAVE SOUNDS for DEEP SLEEP ⛰ INSIDE the CAVE Ambience/ASMR + WATER DRIPPING](https://youtu.be/1nS7vjVUjBg))
+
+E-paper driver provided by Waveshare ([e-Paper](https://github.com/waveshareteam/e-Paper/tree/master/E-paper_Separate_Program/4inch_e-Paper_E/RaspberryPi_JetsonNano/python/lib/waveshare_epd)). `lib/waveshare_epd/` is their code, unmodified, under the permission notice at the head of each file.
 
 The code and documentation were written with Anthropic's [Claude](https://claude.ai/). The work requires [Claude](https://platform.claude.com) and [ElevenLabs](https://elevenlabs.io). Every recording and voice clone is deleted at the end of each ritual.
