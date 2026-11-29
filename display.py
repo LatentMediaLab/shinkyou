@@ -81,6 +81,18 @@ PANEL_SPEED = int(os.getenv("PANEL_SPEED", "7"))
 if PANEL_SPEED not in range(3, 9):
     raise ValueError(f"PANEL_SPEED is {PANEL_SPEED}: it must be 3 to 8")
 
+# A quick screen is a repaint cut short this many ms in: the words stand in about a
+# second, in black and yellow alone, for no other ink has had time to form. 0: none.
+# 200, 350 and 500 read clean at PANEL_SPEED=7; at 750 the ground is a muddy blue,
+# even after a whole repaint. A slower clock reaches each colour later.
+PANEL_QUICK = int(os.getenv("PANEL_QUICK", "0"))
+if PANEL_QUICK and PANEL_QUICK not in range(100, 1001):
+    raise ValueError(f"PANEL_QUICK is {PANEL_QUICK}: it must be 0, or 100 to 1000")
+# A repaint cut short is not balanced: some charge stays on every pixel. Each quick
+# screen turns the colours of the last, which undoes most of it in the ground, and
+# after this many the next is painted whole.
+QUICK_RUN = 3
+
 # Japanese is written in columns (縦書き), top to bottom, right to left.
 # VERTICAL=always or never overrides what the words themselves decide.
 VERTICAL_MODE = os.getenv("VERTICAL", "auto").lower()
@@ -532,6 +544,8 @@ class Display:
         self.ended = False              # cleared for good: nothing is painted after
         self.mock = mock if mock is not None else os.getenv("EPAPER_MOCK") == "1"
         self.epd = None
+        self.quick_run = 0              # quick screens since the last whole one
+        self.turned = False             # whether the last quick one was white on black
         self.lock = threading.RLock()   # held by the screen being painted
         self.sleeping: threading.Thread | None = None
         if not self.mock:
@@ -549,16 +563,23 @@ class Display:
         color: tuple[int, int, int] = TEXT_COLOR,
         background: tuple[int, int, int] = BACKGROUND,
         dense: bool = False,
+        quick: bool = False,
     ) -> None:
         # One screen, waited for to the end: nothing is heard while words still appear.
-        image = render_text(text, color, background, dense)
-        if self.mock:
-            self._show_mock(image, text, dense)
-            return
-        self.paint(image)
+        # quick: in black and yellow, cut short, where PANEL_QUICK allows it.
+        with self.lock:
+            quick = quick and PANEL_QUICK > 0 and self.quick_run < QUICK_RUN
+            if quick:
+                self.turned = not self.turned
+                color, background = (WHITE, BLACK) if self.turned else (BLACK, WHITE)
+            image = render_text(text, color, background, dense)
+            if self.mock:
+                self._show_mock(image, text, dense)
+                return
+            self.paint(image, PANEL_QUICK if quick else 0)
 
-    def paint(self, image: Image.Image) -> None:
-        # Any image of the panel's size, to the panel itself.
+    def paint(self, image: Image.Image, cut_ms: int = 0) -> None:
+        # Any image of the panel's size, to the panel itself; cut short if cut_ms.
         with self.lock:
             if self.ended:
                 return
@@ -569,7 +590,12 @@ class Display:
             buffer = self.epd.getbuffer(image)
             try:
                 self.epd.init()
-                self.epd.display(buffer)
+                if cut_ms:
+                    self.quick_run += 1     # counted even if it fails part-way
+                    self.epd.display_cut(buffer, cut_ms)
+                else:
+                    self.epd.display(buffer)
+                    self.quick_run = 0
             finally:
                 # Even a repaint that failed must not leave the panel at its voltage.
                 self.sleeping = threading.Thread(target=self._sleep)

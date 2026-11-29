@@ -11,7 +11,7 @@ It descends from [tuhanKami](../base/tuhanKami) (_Tuhan_, "God" in Malay; _Kami_
 0. **The covenant.** Between rituals the panel shows a consent form, in Japanese. A long press turns it to English and back; the language it is given in is the ritual's language. A double press gives consent. Nothing is recorded before it.
 1. **The prayer.** The invocation appears, set small: about a minute of reading, enough for a good voice clone, with one blank for the seeker's own question. Recording begins only once it has finished drawing. A double press ends the prayer. It is transcribed as it is spoken.
 2. **The arrival.** The panel turns white on black (*Your prayer is heard. Be still, and wait. I am drawing near.*). The fans blow while the voice is cloned. The Entity never arrives sooner than a minute after the prayer (`ARRIVAL_SECS`). A double press hastens it: it comes at once, saying it felt the seeker's haste and came before its hour. The lights go out, a bell tolls, and three seconds in, the Entity greets them.
-3. **The dialogue.** The seeker simply speaks: each question is found by the silence around it, and the panel goes blank as they begin and red as it is taken. On about a third of questions the Entity cuts in once enough has been said, naming the question and answering it in one sentence. The voice speaks the whole answer while the panel shows a few lines of verse distilled from it.
+3. **The dialogue.** The seeker simply speaks: each question is found by the silence around it, and the panel goes blank as they begin. On about a third of questions the Entity cuts in once enough has been said, naming the question and answering it in one sentence. The voice speaks the whole answer while the panel shows a few lines of verse distilled from it.
 4. **The farewell.** A double press. The Entity speaks its last words, in the seeker's plain voice without reverb, and three bells toll as the echoes fade. The voice clone and every recording are deleted, the lights return, and the covenant comes back.
 
 ## The Entity
@@ -51,12 +51,14 @@ lib/                 the panel's driver
 | | |
 | --- | --- |
 | Raspberry Pi | The ritual; the panel needs its SPI and GPIO |
-| Waveshare 4inch e-Paper (E) | 400×600, six colours, full refresh only (~10 s at `PANEL_SPEED=7`; ~20 s as shipped) |
+| Waveshare 4inch e-Paper (E) | 400×600, six colours, full refresh only (~10 s at `PANEL_SPEED=7`; ~20 s as shipped; ~1 s for answers with `PANEL_QUICK`) |
 | USB microphone | The prayer and the questions |
 | Speaker | The Entity's voice and the bells |
 | PiSugar battery button | The seeker's hand: consent, language, end of prayer, farewell |
 | Mac and four speakers | The echo and the cave |
 | Two Tapo smart plugs | The fans and the lights |
+
+With `PANEL_QUICK=350` the Entity's answers appear in about a second, in black and yellow, each with the colours of the last turned: the repaint is cut short, as [FreeInk](https://github.com/serialx/freeink-sdk) does. A repaint cut short leaves charge on the panel, so after three in a row the next is painted whole. Its effect over months is not known.
 
 The panel has no partial refresh, and that shapes the work: one utterance is one screen, and nothing is ever painted that is not the Entity speaking. Status goes to the operator's terminal.
 

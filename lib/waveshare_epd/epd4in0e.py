@@ -28,7 +28,8 @@
 # THE SOFTWARE.
 #
 # Modified for divineMedium: the frame rate is settable, the busy-wait can time
-# out, the fixed delays are cut, and the buffer is packed by numpy.
+# out, the fixed delays are cut, the buffer is packed by numpy, and a repaint can
+# be cut short (display_cut).
 #
 
 import logging
@@ -51,6 +52,7 @@ FRAME_RATE_STOCK = 0x08
 FRAME_RATES = (0x03, 0x04, 0x05, 0x06, 0x07, FRAME_RATE_STOCK)
 
 BUSY_FALL_MS = 10       # for BUSY to fall after a command, before it is read
+BUSY_BEGIN_TIMEOUT = 2  # seconds, for a refresh to begin
 BUSY_TIMEOUT = 120      # seconds; a stock repaint in the cold may take about 50
 
 logger = logging.getLogger(__name__)
@@ -112,7 +114,7 @@ class EPD:
             epdconfig.delay_ms(5)
         logger.debug("e-Paper busy H release")
 
-    def TurnOnDisplay(self):
+    def StartRefresh(self):
         self.send_command(0x04) # POWER_ON
         self.ReadBusyH()
 
@@ -124,8 +126,13 @@ class EPD:
 
         self.send_command(0x12) # DISPLAY_REFRESH
         self.send_data(0X00)
+
+    def TurnOnDisplay(self):
+        self.StartRefresh()
         self.ReadBusyH()
-        
+        self.PowerOff()
+
+    def PowerOff(self):
         self.send_command(0x02) # POWER_OFF
         self.send_data(0X00)
         self.ReadBusyH()
@@ -228,7 +235,28 @@ class EPD:
         self.send_data2(image)
 
         self.TurnOnDisplay()
-        
+
+    def display_cut(self, image, cut_ms):
+        # The waveform abandoned cut_ms after it begins, when the words already stand
+        # in two inks. Counted from BUSY falling, for the time the controller takes to
+        # begin varies. Each such repaint leaves a little charge on every pixel: let
+        # few follow one another, and then a whole one.
+        # After FreeInk's driver for the M5Stack PaperColor:
+        # https://github.com/serialx/freeink-sdk
+        self.send_command(0x10)
+        self.send_data2(image)
+
+        self.StartRefresh()
+        deadline = time.monotonic() + BUSY_BEGIN_TIMEOUT
+        while epdconfig.digital_read(self.busy_pin) == 1:
+            if time.monotonic() > deadline:
+                raise TimeoutError("e-Paper did not begin its refresh")
+            epdconfig.delay_ms(0.2)
+        epdconfig.delay_ms(cut_ms)
+        self.reset()
+        self.ReadBusyH()
+        self.PowerOff()
+
     def Clear(self, color=0x11):
         self.send_command(0x10)
         self.send_data2([color] * int(self.height) * int(self.width/2))

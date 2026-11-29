@@ -8,6 +8,8 @@ Words written to the panel, or to screen.png, with no ritual held.
   python tests/panel_test.py --budget            # BUDGET_* weighed against the panel
   python tests/panel_test.py --real "words"      # to the panel itself
   python tests/panel_test.py --card --real       # every colour, to judge a PANEL_SPEED
+  python tests/panel_test.py --quick 200 350 500 # cut short at each, a whole repaint between
+  python tests/panel_test.py --quick 350 350 350 --unbroken   # and with none between
 
 Without --real, always to screen.png, so the writing can be tuned off the Pi.
 """
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -96,7 +99,7 @@ def card() -> Image.Image:
     grounds = [
         (display.WHITE, display.BLACK, "answer"), (display.WHITE, display.BLUE, "prayer"),
         (display.WHITE, display.RED, "greeting"), (display.BLACK, display.YELLOW, "farewell"),
-        (display.BLACK, display.WHITE, "received"), (display.RED, display.BLACK, "heard"),
+        (display.BLACK, display.WHITE, "received"),
     ]
     image = Image.new("RGB", (display.EPD_WIDTH, display.EPD_HEIGHT), display.WHITE)
     draw = ImageDraw.Draw(image)
@@ -108,8 +111,33 @@ def card() -> Image.Image:
         draw.text((16, y + 12), f"祈りの言葉  {name}", font=f, fill=ink)
     flat = [display.BLACK, display.WHITE, display.YELLOW, display.RED, display.BLUE, (0, 255, 0)]
     for i, colour in enumerate(flat):
-        draw.rectangle((i * 67, 450, i * 67 + 66, display.EPD_HEIGHT), fill=colour)
+        draw.rectangle((i * 67, 390, i * 67 + 66, display.EPD_HEIGHT), fill=colour)
     return image
+
+
+QUICK_HOLD_SECS = 8     # to look at each
+QUICK_MOST = 8          # cut screens in one run: they are hard on the panel
+
+
+def quick_trial(cuts: list[int], unbroken: bool) -> None:
+    # Begun and ended whole. The colours turn at each, as in the ritual.
+    if not cuts or len(cuts) > QUICK_MOST or not all(100 <= ms <= 1000 for ms in cuts):
+        sys.exit(f"  --quick takes 1 to {QUICK_MOST} times, each 100 to 1000 ms")
+    blank = Image.new("RGB", (display.EPD_WIDTH, display.EPD_HEIGHT), display.WHITE)
+    with Display(mock=False) as panel:
+        if panel.epd is None:
+            return
+        try:
+            for i, ms in enumerate(cuts):
+                if i == 0 or not unbroken:
+                    panel.paint(blank)
+                ink, ground = (display.BLACK, display.WHITE)[:: 1 if i % 2 else -1]
+                text = f"{ms} ms, screen {i + 1}\n\nTurn, and walk the corridor you have refused to see."
+                print(f"  {ms} ms, sent {'white on black' if ground == display.BLACK else 'black on white'}")
+                panel.paint(display.render_text(text, ink, ground), ms)
+                time.sleep(QUICK_HOLD_SECS)
+        finally:
+            panel.paint(blank)
 
 
 def main() -> None:
@@ -119,6 +147,9 @@ def main() -> None:
         return
 
     real = "--real" in args
+    if "--quick" in args:
+        quick_trial([int(a) for a in args if a.isdigit()], "--unbroken" in args)
+        return
     if "--card" in args:
         if not real:
             card().save("screen.png")

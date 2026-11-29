@@ -83,9 +83,9 @@ ARRIVAL_SECS = 60.0
 Style = tuple[tuple[int, int, int], tuple[int, int, int]]
 PRAYER_STYLE = (BLUE, BACKGROUND)
 TRANSITION_STYLE = (WHITE, BLACK)       # the dark before the Entity arrives
-LISTENING_STYLE = (TEXT_COLOR, WHITE)   # blank while the seeker speaks,
-HEARD_STYLE = (TEXT_COLOR, RED)         # red the moment the question is taken
+LISTENING_STYLE = (TEXT_COLOR, WHITE)   # blank while the seeker speaks
 GREETING_STYLE = (RED, BACKGROUND)
+ANSWER_STYLE = (TEXT_COLOR, BACKGROUND)
 FAREWELL_STYLE = (GOLD, BLACK)
 
 DEFAULT_LANGUAGE = os.getenv("LANGUAGE_OVERRIDE") or consent.DEFAULT_LANGUAGE
@@ -109,7 +109,7 @@ class Panel:
 
     after: the screen before. This one waits behind it, and since a repaint once
     begun cannot be stopped, a screen not yet begun when a newer one comes (the
-    red of a question already answered) is never drawn at all.
+    blank of a question already answered) is never drawn at all.
     """
 
     def __init__(
@@ -119,6 +119,7 @@ class Panel:
         style: Style,
         after: Panel | None = None,
         dense: bool = False,
+        quick: bool = False,
     ) -> None:
         self.failure: BaseException | None = None
         self.started = threading.Event()
@@ -127,7 +128,7 @@ class Panel:
         if after is not None:
             after.supersede()
         self.thread = threading.Thread(
-            target=self.run, args=(display, text, style, after, dense), daemon=True
+            target=self.run, args=(display, text, style, after, dense, quick), daemon=True
         )
         self.thread.start()
 
@@ -136,7 +137,9 @@ class Panel:
             if not self.started.is_set():
                 self.skipped = True
 
-    def run(self, display: Display, text: str, style: Style, after: Panel | None, dense: bool) -> None:
+    def run(
+        self, display: Display, text: str, style: Style, after: Panel | None, dense: bool, quick: bool
+    ) -> None:
         if after is not None:
             after.thread.join()
         with self.lock:
@@ -144,7 +147,7 @@ class Panel:
             if self.skipped:
                 return
         try:
-            display.show(text, *style, dense=dense)
+            display.show(text, *style, dense=dense, quick=quick)
         except BaseException as e:
             self.failure = e
 
@@ -162,7 +165,7 @@ def utter(
     text: str,
     language: str,
     *stops: threading.Event,
-    style: Style = (TEXT_COLOR, BACKGROUND),
+    style: Style = ANSWER_STYLE,
     after: Panel | None = None,
     bed: np.ndarray = NO_BED,
     voice_offset_secs: float = 0.0,
@@ -191,7 +194,8 @@ def utter(
         print(f"  [no verse could be written: {type(e).__name__}: {e}]")
         verse = text
     print(f"  Panel: {verse!r}")
-    panel = Panel(display, verse, style, after=after)
+    # Only the answers may be quick: the other screens need their colours.
+    panel = Panel(display, verse, style, after=after, quick=style == ANSWER_STYLE)
     sounding.join()
     panel.join()
 
@@ -232,7 +236,7 @@ class Ritual:
         self.history: list[dict] = []
         self.invitation: Panel | None = None
         self.transition: Panel | None = None
-        self.wordless: Panel | None = None   # the latest blank or red screen of the dialogue
+        self.wordless: Panel | None = None   # the latest blank screen of the dialogue
 
     def hold(self) -> None:
         try:
@@ -259,8 +263,8 @@ class Ritual:
         abide(self.session)
         return answer
 
-    def show_wordless(self, style: Style) -> None:
-        self.wordless = Panel(self.display, "", style, after=self.wordless)
+    def show_wordless(self) -> None:
+        self.wordless = Panel(self.display, "", LISTENING_STYLE, after=self.wordless)
 
     # ── The prayer ────────────────────────────────────────────────────────────
 
@@ -406,8 +410,7 @@ class Ritual:
 
         ended = receive_question(
             self.session, QUESTION_WAV,
-            on_start=lambda: self.show_wordless(LISTENING_STYLE),
-            on_end=lambda: self.show_wordless(HEARD_STYLE),
+            on_start=self.show_wordless,
             hear=live.send,
             cut_in=cut_in if foreknowing else None,
         )
