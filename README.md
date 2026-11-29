@@ -73,6 +73,8 @@ cp .env.example .env                           # then fill in the keys
 
 One `.env`, at the root, serves both the Pi and the Mac. [.env.example](.env.example) lists every setting.
 
+The font is commercial and not in git: put your own licensed `FOT-ShinGyoReiStdN-R.otf` in `assets/fonts/`, or point `FONT_PATH` in `.env` at another face that covers kana, kanji and latin.
+
 ## Running
 
 ```bash
@@ -134,6 +136,8 @@ Text is fitted, never paged: the largest size at which it stands whole on one sc
 Bell audio provided by OtoLogic ([梵鐘04](https://otologic.jp/free/se/temple-bells01.html))
 
 Cave audio provided by Asleep In Perfection ([CAVE SOUNDS for DEEP SLEEP ⛰ INSIDE the CAVE Ambience/ASMR + WATER DRIPPING](https://youtu.be/1nS7vjVUjBg))
+
+Font: FOT-ShinGyoRei StdN R (FOT-清御隷書体 StdN R), © 2020 [Fontworks Inc.](https://fontworks.co.jp/) It is used under licence and not distributed with this repository.
 
 E-paper driver provided by Waveshare ([e-Paper](https://github.com/waveshareteam/e-Paper/tree/master/E-paper_Separate_Program/4inch_e-Paper_E/RaspberryPi_JetsonNano/python/lib/waveshare_epd)). `lib/waveshare_epd/` is their code, unmodified, under the permission notice at the head of each file.
 

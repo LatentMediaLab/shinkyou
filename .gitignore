@@ -33,6 +33,9 @@ desktop.ini
 test/
 debug*
 
+# Fonts (licensed, not to be shared)
+assets/fonts/
+
 # Ritual
 prayer.wav
 prayer_upload.wav
