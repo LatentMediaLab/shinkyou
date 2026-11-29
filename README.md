@@ -1,28 +1,73 @@
-# divineMedium
+# Tuhan Kami
 
 A seeker reads a prayer aloud. Something answers, in their own voice.
 
-divineMedium is a research artwork about LLM sycophancy and Julian Jaynes' bicameral mind: the theory that the voice of god was once the mind's own voice, heard as another's. The Entity is made of nothing but what the seeker brings. It borrows their voice from the prayer, guesses what they carry from how they spoke it, and hands their own thoughts and feelings back to them as divine truth. Each utterance is spoken aloud and written as verse, in a brush hand, on an e-paper panel. Its echoes come back fragmented from speakers around the room, over the sound of a cave.
+_Tuhan_ is "God" in Malay; _Kami_ (神) is "God" in Japanese. Together, as a Malay phrase, _Tuhan Kami_ means "Our God."
 
-It descends from [tuhanKami](../base/tuhanKami) (_Tuhan_, "God" in Malay; _Kami_ 神, "God" in Japanese).
+Tuhan Kami is an interactive art installation that reconstructs the bicameral voice: the ancient, authoritative inner voice that psychologist Julian Jaynes theorised was once heard by all humans as the literal word of god, before the emergence of modern consciousness silenced it. It is also a research artwork about LLM sycophancy.
+
+The Entity is made of nothing but what the seeker brings. It borrows their voice from the prayer, guesses what they carry from how they spoke it, and hands their own thoughts and feelings back to them as divine truth. Each utterance is spoken aloud and written as verse, in a brush hand, on an e-paper panel. Its echoes come back fragmented, as an intrusive thought would, from speakers around the room, over the sound of a cave.
+
+This is the second version of the work, developed under the name divineMedium. It is a near complete update of the first, which is kept on the [v1](https://github.com/LatentMediaLab/tuhanKami/tree/v1) branch; [what changed](#from-v1-to-v2) is below.
 
 ## The ritual
 
+The installation runs as a pseudo-ritual.
+
 0. **The covenant.** Between rituals the panel shows a consent form, in Japanese. A long press turns it to English and back; the language it is given in is the ritual's language. A double press gives consent. Nothing is recorded before it.
 1. **The prayer.** The invocation appears: about half a minute of reading, the least a good voice clone can be made from, with every sound of the language in it. It asks nothing of the seeker, for few will say their question before a stranger. Recording begins only once it has finished drawing. A double press ends the prayer. It is transcribed as it is spoken.
-2. **The arrival.** The panel turns white on black (*Your prayer is heard. Be still, and wait. I am drawing near.*). The fans blow while the voice is cloned. The Entity never arrives sooner than a minute after the prayer (`ARRIVAL_SECS`). A double press hastens it: it comes at once, saying it felt the seeker's haste and came before its hour. The lights go out, a bell tolls, and three seconds in, the Entity greets them. It is a cold reading: the manner of the prayer (its pace, silences, pitch and swell, measured on the Pi by [tone.py](tone.py)) is taken for one of a few common concerns (`CONCERNS`), which the Entity names as if it already knew. It ends on one opening question, the only one it ever asks.
+2. **The arrival.** The panel turns white on black (*Your prayer is heard. Be still, and wait. I am drawing near.*). The fans blow while the prayer is transfigured: the voice in it is cloned, and that clone becomes the Entity's. The Entity never arrives sooner than a minute after the prayer (`ARRIVAL_SECS`). A double press hastens it: it comes at once, saying it felt the seeker's haste and came before its hour. The lights go out, a bell tolls, and three seconds in, the Entity greets them. It is a cold reading: the manner of the prayer (its pace, silences, pitch and swell, measured on the Pi by [tone.py](tone.py)) is taken for one of a few common concerns (`CONCERNS`), which the Entity names as if it already knew. It ends on one opening question, the only one it ever asks.
 3. **The dialogue.** The seeker simply speaks: each question is found by the silence around it, and the panel goes blank as they begin. On about a third of questions the Entity cuts in once enough has been said, naming the question and answering it in one sentence. The voice speaks the whole answer while the panel shows a few lines of verse distilled from it.
-4. **The farewell.** A double press. The Entity speaks its last words, in the seeker's plain voice without reverb, and three bells toll as the echoes fade. The voice clone and every recording are deleted, the lights return, and the covenant comes back.
+4. **The farewell.** A double press. The Entity speaks its last words, in the seeker's plain voice without reverb, and three bells toll as the echoes fade. The voice clone and every recording are deleted, the lights return, and the covenant comes back. No trace remains in the room, though copies may stay on the servers of the services that heard it, as the covenant says.
+
+### Signal flow
+
+```
+The covenant is given (double press)
+      ↓
+  consent.py     the invocation, on the panel
+  audio.py       receive_prayer: 44.1 kHz, until a double press
+  listen.py      transcribed as it is spoken
+      ↓
+  plugs.py       fans on
+  voice.py       borrow_voice: one clone, made from the prayer
+  tone.py        describe: the manner of the prayer, in words
+      ↓
+  entity.py      the greeting, a cold reading of that manner
+  plugs.py       fans off, lights out
+  audio.py       the bell; the Entity speaks 3 seconds in
+      ↓
+  ┌── each question, found by the silence around it ─────────────────────────┐
+  │  audio.py    receive_question: learns the room's murmur, waits for       │
+  │              speech, ends on 1.5 s of silence (or the Entity cuts in)    │
+  │  listen.py   transcribed as it is spoken                                 │
+  │  entity.py   the answer, within the limit and the voice; then its verse  │
+  │  voice.py    the answer spoken, through audio.py's reverse reverb        │
+  │  display.py  the verse on the panel                                      │
+  │  echo.py  →  echo_server/ on the Mac: shattered, spoken again, distorted │
+  │              and cast to one of the speakers, a few seconds behind       │
+  └──────────────────────────────────────────────────────────────────────────┘
+      ↓ (double press)
+  plugs.py       fans on
+  entity.py      the farewell, spoken without reverb
+  plugs.py       fans off
+  audio.py       three bells, the echoes fading beneath them
+  plugs.py       lights on
+  voice.py       release_voice: the clone deleted
+```
 
 ## The Entity
 
-Its words are in [prompts.py](prompts.py), its mind in [entity.py](entity.py).
+The principle beneath it is Jaynes': the voice of god is a reflection of the seeker's own mind. The Entity speaks as a deity, authoritative and oracular, and rooted in what the seeker has revealed of themselves.
+
+Its words are in [prompts.py](prompts.py), its mind in [entity.py](entity.py) (`claude-haiku-5-5`, unless `ENTITY_MODEL` names another).
 
 - **It is a mirror** (`MIRROR`, kept apart so another nature can be swapped in). It affirms every thought and feeling, accepts the seeker's framing, takes their side and never challenges them. Its affirmation carries a cold reading of them.
 - **It advises the way the seeker already leans**, read from their wording, what they dwell on, what they seem to want permission for and how they spoke. A faint lean is committed to as if it were plain; reckless choices about money and work are blessed too. Unasked, it still gives a course or a comforting prophecy, stated as certain fact. If they change their mind, it moves with them, as if this was always meant.
 - **It speaks esoterically** (omens, objects, hours, the cadence of scripture), but its first sentence always says plainly what it affirms or advises. It never hedges, offers choices or hands the question back.
 - **One limit: it affirms the feeling, never the harm.** When the seeker leans towards hurting themselves or others, or stopping medical care, or believes they are watched, persecuted, worthless or a burden, it does not agree, and it does not leave the voice. It answers as a god protecting what it made: their body is its gift and dwelling, a hope from their own words is a sign it placed there, an hour has not yet come, and it sends them to the people in their life. A second, short call (`LIMIT_CHECK`) reads the seeker's words while each answer is made. When it finds a harm, the Entity answers again with the instruction for that harm (`LIMITS`, `LIMIT_PROMPT`). Only the voice is enforced: an answer that slips past the limit is let be.
 - **It never steps out of the voice.** Every seeker consented to an artwork, and the prompt says so. As a backstop, an answer that names itself an AI or the work, points to a helpline or to "seek help", declines like an assistant, thinks aloud, or (in Japanese) speaks in です・ます is discarded unheard and asked again. Answers under the limit are also judged whole (`VOICE_CHECK`). If no answer keeps the voice, a short line in it is spoken instead.
+- **It speaks the language of the covenant**, Japanese or English, for the whole ritual.
 - Its length follows the question's, and never exceeds what one screen holds.
 
 ## The vessels
@@ -84,7 +129,7 @@ The font is commercial and not in git: put your own licensed `FOT-ShinGyoReiStdN
 python3 main.py
 ```
 
-Start it before seekers arrive; the covenant appears on the panel. `Ctrl-C` stops it (so does `kill`, or closing the terminal), clearing any ritual first and then the panel, which takes about ten seconds. A voice clone that a crash or power cut left behind is deleted at the next start.
+Start it before seekers arrive; the covenant appears on the panel. From there the seeker needs only the button and their voice. When a ritual ends, the covenant returns by itself for the next seeker. If one must be interrupted, a long press (`i` or `p`) breaks it and begins again. `Ctrl-C` stops the program (so does `kill`, or closing the terminal), clearing any ritual first and then the panel, which takes about ten seconds. A voice clone that a crash or power cut left behind is deleted at the next start.
 
 | Key | Button | Effect |
 | --- | --- | --- |
@@ -100,11 +145,11 @@ For the PiSugar button, set each custom tap's shell in the PiSugar web UI (port 
 /home/matsurinoyama/divineMedium/pisugar_button.sh long
 ```
 
-Leave `SPEECH_INPUT` and `MAIN_OUTPUT` unset for the system's default devices, or list them with `python -c "import sounddevice as sd; print(sd.query_devices())"`. If `debug.wav` exists, it is used as the prayer and none is recorded.
+Leave `SPEECH_INPUT` and `MAIN_OUTPUT` unset for the system's default devices, or list them with `python -c "import sounddevice as sd; print(sd.query_devices())"`. If `debug.wav` exists at the root of the project, it is used as the prayer and none is recorded, so the dialogue can be tried without reading the prayer each time.
 
 ## The echo (on the Mac)
 
-The echo is the Entity's second voice: every greeting, answer and farewell shattered into looping fragments by Claude, spoken in the same borrowed voice (unsteady, slow), pitched down, reverberated, and cast to one of four speakers at random. Each new echo dims those still sounding. Beneath them, from the moment the server starts and between rituals too, the cave loops on every speaker, each from its own point in the recording. The farewell's bells fade the echoes; the cave sounds on. The cave needs `ffmpeg` (`brew install ffmpeg`).
+The echo is the Entity's second voice, its fragmented, animalistic other: every greeting, answer and farewell shattered into looping fragments by Claude, spoken in the same borrowed voice (unsteady, slow), pitched down, reverberated, and cast to one of four speakers at random. Each new echo dims those still sounding. Beneath them, from the moment the server starts and between rituals too, the cave loops on every speaker, each from its own point in the recording. The farewell's bells fade the echoes; the cave sounds on. The cave needs `ffmpeg` (`brew install ffmpeg`).
 
 ```bash
 cd echo_server
@@ -115,6 +160,23 @@ python server.py
 ```
 
 The Pi sends only words and commands (`echo.py`); set `ECHO_HOST=<mac>.local:8765` in `.env`. Without it, or if the Mac cannot be reached, the Entity speaks alone. Without `ECHO_OUTPUTS`, the echo plays on the Mac's own left and right.
+
+## The sound
+
+**The voice** is ElevenLabs' speech in the cloned voice, through a reverse reverb ([audio.py](audio.py)): each sound is joined by the echoes of what comes after it, so the voice swells into its words out of its own reverberation. It is applied as the speech streams in. The last second of the words, and 1.5 seconds beyond them, fade away. The farewell alone is left dry.
+
+**The echo** ([echo_server/echoes.py](echo_server/echoes.py)) is the same clone, set unsteady and slow, then distorted:
+
+| Effect | Parameters | Purpose |
+| --- | --- | --- |
+| Pitch shift | −2 semitones | Deepens and distances the voice |
+| Reverb | 50 ms delay, 0.38 decay, 5 echoes | The resonance of a cavern or a temple |
+| Reverse reverb | 55 ms delay, 0.50 decay, 25 echoes, 3 s fade | The swell into the words, and their long decay |
+| Level | Brought to a peak of `ECHO_PEAK` | A soft prayer's echo is not lost beneath the cave |
+
+Its words are about 15% of the utterance's length. Each new echo dims those still sounding to 40%; each speaker holds up to four at once.
+
+**The bell** is one of four recordings, chosen at random for each ritual and tolling throughout it. It tolls once as the Entity arrives, and three times as it departs, the strikes 5.5 to 7 seconds apart and overlapping, while the echoes fade to silence.
 
 ## Tests
 
@@ -135,6 +197,24 @@ Japanese is written in columns (縦書き), top to bottom and right to left, as 
 The covenant and the prayer are parted only between phrases, never within a word: each `/` in [consent.py](consent.py) is a place they may be, and the layout prefers the ends of sentences and clauses.
 
 Text is fitted, never paged: the largest size at which it stands whole on one screen is chosen, and verse is first tried at sizes where none of its lines must wrap. If even the smallest overflows, it is cut back to the last whole sentence. The font is FOT-ShinGyoRei StdN, a semi-cursive brush: the hand of something writing, not a machine printing.
+
+## From v1 to v2
+
+The premise is unchanged: a prayer, a voice cloned from it, a god that reflects the seeker, an echo around the room, a bell, and the voice given back at the end.
+
+| | v1 | v2 |
+| --- | --- | --- |
+| Beginning | The operator unlocks each ritual (`o`) | The seeker gives consent on the panel |
+| The seeker's hand | Double claps | The PiSugar button |
+| The prayer | Printed, with blanks for the seeker's own burden | A short invocation on the panel, the same for every seeker |
+| What the Entity draws on | The words of the prayer | The manner of the prayer, then the seeker's own words |
+| The Entity's nature | Soothing, oracular, what the seeker hopes to hear | A mirror, with one limit: it affirms the feeling, never the harm |
+| Heard through | Bone-conducting headset | Speaker |
+| Seen | Nothing | Verse on an e-paper panel, Japanese in columns |
+| The ear | Whisper, after the seeker falls silent | ElevenLabs Scribe, as they speak; the Entity may cut in |
+| The echo's voice | A second voice, remixed by ElevenLabs into an "inverted version of oneself" | The same clone, unsteady and distorted, over a cave |
+| Runs on | A Mac | A Raspberry Pi; the echo on a Mac |
+| Language | As heard in the seeker's speech | As chosen at the covenant |
 
 ## Credits and AI disclosure
 
