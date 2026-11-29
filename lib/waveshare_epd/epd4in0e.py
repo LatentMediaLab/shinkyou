@@ -27,22 +27,39 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 #
+# Modified for divineMedium: the frame rate is settable, the busy-wait can time
+# out, the fixed delays are cut, and the buffer is packed by numpy.
+#
 
 import logging
+import time
 from . import epdconfig
 
-import PIL
+import numpy as np
 from PIL import Image
-import io
 
 # Display resolution
 EPD_WIDTH       = 400
 EPD_HEIGHT      = 600
 
+# PLL (0x30), the frame clock. The waveform is a fixed count of frames, so a faster
+# clock shortens the whole repaint evenly: every pulse by the same share, and the
+# charge each colour is given still balances. Time to repaint, measured at room
+# temperature (the panel's datasheet: 12 s, typical, at 25C):
+#   0x08 (Waveshare's) 19.0 s   0x04 14.7 s   0x05 12.7 s   0x06 11.2 s   0x07 9.5 s
+FRAME_RATE_STOCK = 0x08
+FRAME_RATES = (0x03, 0x04, 0x05, 0x06, 0x07, FRAME_RATE_STOCK)
+
+BUSY_FALL_MS = 10       # for BUSY to fall after a command, before it is read
+BUSY_TIMEOUT = 120      # seconds; a stock repaint in the cold may take about 50
+
 logger = logging.getLogger(__name__)
 
 class EPD:
-    def __init__(self):
+    def __init__(self, frame_rate=FRAME_RATE_STOCK):
+        if frame_rate not in FRAME_RATES:
+            raise ValueError("frame rate %r is not one of %s" % (frame_rate, FRAME_RATES))
+        self.frame_rate = frame_rate
         self.reset_pin = epdconfig.RST_PIN
         self.dc_pin = epdconfig.DC_PIN
         self.busy_pin = epdconfig.BUSY_PIN
@@ -87,9 +104,12 @@ class EPD:
         
     def ReadBusyH(self):
         logger.debug("e-Paper busy H")
+        epdconfig.delay_ms(BUSY_FALL_MS)
+        deadline = time.monotonic() + BUSY_TIMEOUT
         while(epdconfig.digital_read(self.busy_pin) == 0):      # 0: busy, 1: idle
+            if time.monotonic() > deadline:
+                raise TimeoutError("e-Paper still busy after %d s" % BUSY_TIMEOUT)
             epdconfig.delay_ms(5)
-        epdconfig.delay_ms(200)
         logger.debug("e-Paper busy H release")
 
     def TurnOnDisplay(self):
@@ -101,7 +121,6 @@ class EPD:
         self.send_data(0x1F)
         self.send_data(0x17)
         self.send_data(0x27)
-        epdconfig.delay_ms(200)
 
         self.send_command(0x12) # DISPLAY_REFRESH
         self.send_data(0X00)
@@ -163,7 +182,7 @@ class EPD:
         self.send_data(0x00)
 
         self.send_command(0x30)
-        self.send_data(0x08)
+        self.send_data(self.frame_rate)
 
         self.send_command(0x50)
         self.send_data(0x3F)
@@ -198,17 +217,11 @@ class EPD:
 
         # Convert the soruce image to the 7 colors, dithering if needed
         image_6color = image_temp.convert("RGB").quantize(palette=pal_image)
-        buf_6color = bytearray(image_6color.tobytes('raw'))
+        pixels = np.frombuffer(image_6color.tobytes('raw'), dtype=np.uint8)
 
         # PIL does not support 4 bit color, so pack the 4 bits of color
         # into a single byte to transfer to the panel
-        buf = [0x00] * int(self.width * self.height / 2)
-        idx = 0
-        for i in range(0, len(buf_6color), 2):
-            buf[idx] = (buf_6color[i] << 4) + buf_6color[i+1]
-            idx += 1
-            
-        return buf
+        return ((pixels[0::2] << 4) | pixels[1::2]).tobytes()
 
     def display(self, image):
         self.send_command(0x10)

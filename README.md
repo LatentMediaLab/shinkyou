@@ -51,7 +51,7 @@ lib/                 the panel's driver
 | | |
 | --- | --- |
 | Raspberry Pi | The ritual; the panel needs its SPI and GPIO |
-| Waveshare 4inch e-Paper (E) | 400×600, six colours, full refresh only (~20 s) |
+| Waveshare 4inch e-Paper (E) | 400×600, six colours, full refresh only (~10 s at `PANEL_SPEED=7`; ~20 s as shipped) |
 | USB microphone | The prayer and the questions |
 | Speaker | The Entity's voice and the bells |
 | PiSugar battery button | The seeker's hand: consent, language, end of prayer, farewell |
@@ -81,7 +81,7 @@ The font is commercial and not in git: put your own licensed `FOT-ShinGyoReiStdN
 python3 main.py
 ```
 
-Start it before seekers arrive; the covenant appears on the panel. `Ctrl-C` stops it, clearing any ritual first. A voice clone that a crash or power cut left behind is deleted at the next start.
+Start it before seekers arrive; the covenant appears on the panel. `Ctrl-C` stops it (so does `kill`, or closing the terminal), clearing any ritual first and then the panel, which takes about ten seconds. A voice clone that a crash or power cut left behind is deleted at the next start.
 
 | Key | Button | Effect |
 | --- | --- | --- |
@@ -139,6 +139,6 @@ Cave audio provided by Asleep In Perfection ([CAVE SOUNDS for DEEP SLEEP ⛰ INS
 
 Font: FOT-ShinGyoRei StdN R (FOT-清御隷書体 StdN R), © 2020 [Fontworks Inc.](https://fontworks.co.jp/) It is used under licence and not distributed with this repository.
 
-E-paper driver provided by Waveshare ([e-Paper](https://github.com/waveshareteam/e-Paper/tree/master/E-paper_Separate_Program/4inch_e-Paper_E/RaspberryPi_JetsonNano/python/lib/waveshare_epd)). `lib/waveshare_epd/` is their code, unmodified, under the permission notice at the head of each file.
+E-paper driver provided by Waveshare ([e-Paper](https://github.com/waveshareteam/e-Paper/tree/master/E-paper_Separate_Program/4inch_e-Paper_E/RaspberryPi_JetsonNano/python/lib/waveshare_epd)). `lib/waveshare_epd/` is their code under the permission notice at the head of each file. `epd4in0e.py` and `epdconfig.py` are modified for speed: the panel's frame clock is settable, SPI runs at 10 MHz, and the fixed delays are cut. The clock settings come from psiegl's [findings](https://github.com/waveshareteam/e-Paper/pull/387).
 
 The code and documentation were written with Anthropic's [Claude](https://claude.ai/). The work requires [Claude](https://platform.claude.com) and [ElevenLabs](https://elevenlabs.io). Every recording and voice clone is deleted at the end of each ritual.

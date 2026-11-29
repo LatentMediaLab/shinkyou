@@ -141,7 +141,7 @@ class RaspberryPi:
         else:
             # SPI device, bus = 0, device = 0
             self.SPI.open(0, 0)
-            self.SPI.max_speed_hz = 4000000
+            self.SPI.max_speed_hz = 10000000   # divineMedium: 4000000 as shipped
             self.SPI.mode = 0b00
         return 0
 

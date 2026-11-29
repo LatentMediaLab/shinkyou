@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import os
 import random
+import signal
+import sys
 import threading
 import time
 from collections.abc import Iterator
@@ -102,7 +104,7 @@ def borrowed_voice(eleven: ElevenLabs | None, voice_id: str | None, text: str) -
 
 class Panel:
     """
-    One screen, drawn in the background, so its twenty seconds pass beside the
+    One screen, drawn in the background, so its ten seconds pass beside the
     voice or the listening. join() raises what went wrong.
 
     after: the screen before. This one waits behind it, and since a repaint once
@@ -510,7 +512,18 @@ def keep_watch(session: Session, ritual: threading.Thread) -> None:
             print("\n  [The prayer ends with a double press ('e').]\n")
 
 
+def stop(signum: int, _frame) -> None:
+    # However the program is ended, it ends as by Ctrl-C: the ritual cleared, the
+    # panel too.
+    if signum == signal.SIGHUP:
+        # The terminal is gone, and a print to it would cut the ending short.
+        sys.stdout = sys.stderr = open(os.devnull, "w")
+    raise KeyboardInterrupt
+
+
 def main() -> None:
+    for signum in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, stop)
     mind = entity.make_client()
     eleven = voice.make_client()
     voice.release_lingering_voices(eleven)
@@ -518,7 +531,7 @@ def main() -> None:
     print(f"  [the Entity: {entity.MODEL} · the ear: {listen.MODEL_ID}]")
 
     language = DEFAULT_LANGUAGE
-    with Display() as display, raw_keyboard(), button_pipe():
+    with Display(clear_on_exit=True) as display, raw_keyboard(), button_pipe():
         while True:
             print(
                 "\nThe covenant waits...\n"

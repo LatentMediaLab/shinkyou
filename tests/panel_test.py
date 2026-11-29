@@ -7,6 +7,7 @@ Words written to the panel, or to screen.png, with no ritual held.
   python tests/panel_test.py "your words here"
   python tests/panel_test.py --budget            # BUDGET_* weighed against the panel
   python tests/panel_test.py --real "words"      # to the panel itself
+  python tests/panel_test.py --card --real       # every colour, to judge a PANEL_SPEED
 
 Without --real, always to screen.png, so the writing can be tuned off the Pi.
 """
@@ -17,6 +18,8 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from PIL import Image, ImageDraw
 
 import display
 from display import (
@@ -88,6 +91,27 @@ def budget_report() -> None:
         )
 
 
+def card() -> Image.Image:
+    # Every ink and ground the ritual uses, and every flat colour, with its speed.
+    grounds = [
+        (display.WHITE, display.BLACK, "answer"), (display.WHITE, display.BLUE, "prayer"),
+        (display.WHITE, display.RED, "greeting"), (display.BLACK, display.YELLOW, "farewell"),
+        (display.BLACK, display.WHITE, "received"), (display.RED, display.BLACK, "heard"),
+    ]
+    image = Image.new("RGB", (display.EPD_WIDTH, display.EPD_HEIGHT), display.WHITE)
+    draw = ImageDraw.Draw(image)
+    f = display.font(28)
+    draw.text((16, 10), f"PANEL_SPEED={display.PANEL_SPEED}", font=f, fill=display.BLACK)
+    for i, (ground, ink, name) in enumerate(grounds):
+        y = 60 + 62 * i
+        draw.rectangle((0, y, display.EPD_WIDTH, y + 60), fill=ground)
+        draw.text((16, y + 12), f"祈りの言葉  {name}", font=f, fill=ink)
+    flat = [display.BLACK, display.WHITE, display.YELLOW, display.RED, display.BLUE, (0, 255, 0)]
+    for i, colour in enumerate(flat):
+        draw.rectangle((i * 67, 450, i * 67 + 66, display.EPD_HEIGHT), fill=colour)
+    return image
+
+
 def main() -> None:
     args = sys.argv[1:]
     if "--budget" in args:
@@ -95,6 +119,14 @@ def main() -> None:
         return
 
     real = "--real" in args
+    if "--card" in args:
+        if not real:
+            card().save("screen.png")
+            return
+        with Display(mock=False) as panel:
+            if panel.epd is not None:
+                panel.paint(card())
+        return
     args = [a for a in args if a != "--real"]
     if "--ja" in args:
         text = SAMPLE_JA

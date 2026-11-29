@@ -1,7 +1,7 @@
 """
 The panel on which the Entity writes, in a brush hand: Japanese in columns, as an
 oracle is written, latin across. It is slow — every screen a full repaint of some
-twenty seconds — so it bears one utterance at a time and never anything else.
+ten seconds — so it bears one utterance at a time and never anything else.
 """
 
 from __future__ import annotations
@@ -9,8 +9,8 @@ from __future__ import annotations
 import os
 import re
 import sys
+import threading
 import time
-import types
 from dataclasses import dataclass
 
 from PIL import Image, ImageDraw, ImageFont
@@ -74,6 +74,12 @@ BUDGET_CJK_CHARS = 95   # japanese characters
 
 # The panel hangs upside down; ROTATE=0 sets it upright. screen.png is always upright.
 PANEL_ROTATION = int(os.getenv("ROTATE", "180"))
+
+# The panel's frame clock: 7 the fastest, 4 the slowest of the fast, 8 as the makers
+# ship it. What is gained in time is paid in depth of colour (see the driver).
+PANEL_SPEED = int(os.getenv("PANEL_SPEED", "7"))
+if PANEL_SPEED not in range(3, 9):
+    raise ValueError(f"PANEL_SPEED is {PANEL_SPEED}: it must be 3 to 8")
 
 # Japanese is written in columns (縦書き), top to bottom, right to left.
 # VERTICAL=always or never overrides what the words themselves decide.
@@ -508,21 +514,10 @@ def render_text(
     return image
 
 
-# The repaint itself (~19.5 s) is the panel's own and cannot be hastened. The
-# driver's waiting around it can: 200 ms after every busy-wait, and 2 s after
-# sleep. Not all of the latter: gpiozero hears the busy pin fall up to ~300 ms
-# after sleep, and raises if the pins are already closed. About 2.5 s are spared.
-BUSY_SETTLE_MS = 10      # the driver's: 200
+# The driver waits 2 s after sleep. Not all of it can be spared: gpiozero hears the
+# busy pin fall up to ~300 ms after sleep, and raises if the pins are already closed.
+# What is left is waited out in the background, for the words already stand.
 SLEEP_SETTLE_MS = 500    # the driver's: 2000; 300 measured clean, 100 not
-
-
-def _read_busy(epd) -> None:
-    # The driver's ReadBusyH, with less waiting.
-    from waveshare_epd import epdconfig
-
-    while epdconfig.digital_read(epd.busy_pin) == 0:   # 0: busy, 1: idle
-        epdconfig.delay_ms(5)
-    epdconfig.delay_ms(BUSY_SETTLE_MS)
 
 
 class Display:
@@ -532,15 +527,18 @@ class Display:
     it must not rest at the voltage of a repaint.
     """
 
-    def __init__(self, mock: bool | None = None) -> None:
+    def __init__(self, mock: bool | None = None, clear_on_exit: bool = False) -> None:
+        self.clear_on_exit = clear_on_exit
+        self.ended = False              # cleared for good: nothing is painted after
         self.mock = mock if mock is not None else os.getenv("EPAPER_MOCK") == "1"
         self.epd = None
+        self.lock = threading.RLock()   # held by the screen being painted
+        self.sleeping: threading.Thread | None = None
         if not self.mock:
             try:
                 from waveshare_epd import epd4in0e
 
-                self.epd = epd4in0e.EPD()
-                self.epd.ReadBusyH = types.MethodType(_read_busy, self.epd)
+                self.epd = epd4in0e.EPD(PANEL_SPEED)
             except Exception as e:
                 print(f"  [no panel is here ({e}) — the words go to screen.png]")
                 self.mock = True
@@ -557,22 +555,53 @@ class Display:
         if self.mock:
             self._show_mock(image, text, dense)
             return
-        started = time.monotonic()
-        self.epd.init()
-        if PANEL_ROTATION:
-            image = image.rotate(PANEL_ROTATION, expand=True)
-        self.epd.display(self.epd.getbuffer(image))
-        self._sleep()
-        print(f"  [written in {time.monotonic() - started:.1f}s]")
+        self.paint(image)
+
+    def paint(self, image: Image.Image) -> None:
+        # Any image of the panel's size, to the panel itself.
+        with self.lock:
+            if self.ended:
+                return
+            started = time.monotonic()
+            self._await_sleep()
+            if PANEL_ROTATION:
+                image = image.rotate(PANEL_ROTATION, expand=True)
+            buffer = self.epd.getbuffer(image)
+            try:
+                self.epd.init()
+                self.epd.display(buffer)
+            finally:
+                # Even a repaint that failed must not leave the panel at its voltage.
+                self.sleeping = threading.Thread(target=self._sleep)
+                self.sleeping.start()
+            print(f"  [written in {time.monotonic() - started:.1f}s]")
 
     def _sleep(self) -> None:
-        # The driver's sleep, with less waiting.
+        # The driver's sleep, with less waiting. The power is cut whatever happens.
         from waveshare_epd import epdconfig
 
-        self.epd.send_command(0x07)   # DEEP_SLEEP
-        self.epd.send_data(0xA5)
-        epdconfig.delay_ms(SLEEP_SETTLE_MS)
-        epdconfig.module_exit()
+        try:
+            self.epd.send_command(0x07)   # DEEP_SLEEP
+            self.epd.send_data(0xA5)
+            epdconfig.delay_ms(SLEEP_SETTLE_MS)
+        finally:
+            epdconfig.module_exit()
+
+    def _await_sleep(self) -> None:
+        if self.sleeping is not None:
+            self.sleeping.join()
+            self.sleeping = None
+
+    def clear(self) -> None:
+        # The panel left white, after any screen still being drawn, and for good: a
+        # screen begun in the background and forgotten must not come after.
+        blank = Image.new("RGB", (EPD_WIDTH, EPD_HEIGHT), WHITE)
+        with self.lock:
+            if self.mock:
+                blank.save("screen.png")
+            else:
+                self.paint(blank)
+            self.ended = True
 
     def close(self) -> None:
         # The pins released; safe even if the panel was never woken.
@@ -581,6 +610,7 @@ class Display:
         try:
             from waveshare_epd import epdconfig
 
+            self._await_sleep()
             epdconfig.module_exit(cleanup=True)
         except Exception:
             pass
@@ -612,4 +642,11 @@ class Display:
         return self
 
     def __exit__(self, *_) -> None:
-        self.close()
+        try:
+            if self.clear_on_exit:
+                print("  [the panel is being cleared — Ctrl-C again to leave it as it is]")
+                self.clear()
+        except Exception as e:
+            print(f"  [the panel could not be cleared: {e}]")
+        finally:
+            self.close()
