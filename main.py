@@ -59,7 +59,7 @@ from control import (
     raw_keyboard,
     read_key,
 )
-from display import BACKGROUND, BLACK, BLUE, GOLD, RED, TEXT_COLOR, WHITE, Display
+from display import BACKGROUND, BLACK, GOLD, RED, TEXT_COLOR, WHITE, Display
 from entity import CHARACTER_COUNTED, entity_answers, inscribe
 from prompts import FAREWELL_REQUEST, GREETING_REQUEST, IMPATIENCE
 
@@ -77,11 +77,12 @@ FOREKNOW_AT = {False: (7, 14), True: (16, 30)}   # words, or characters (CHARACT
 # prayer, however quickly the voice is borrowed, unless the seeker hastens it.
 ARRIVAL_SECS = 60.0
 
-# (ink, ground) for each screen. The prayer is blue, for the words are the seeker's;
-# the greeting vermilion, the red of shrine gates and seals; the farewell gold on
-# black. The Entity's answers are black on white, as clear as the panel allows.
+# (ink, ground) for each screen. The prayer is black, for it is set small and
+# must be clear; the greeting vermilion, the red of shrine gates and seals; the
+# farewell gold on black. The Entity's answers are black on white, as clear as the
+# panel allows.
 Style = tuple[tuple[int, int, int], tuple[int, int, int]]
-PRAYER_STYLE = (BLUE, BACKGROUND)
+PRAYER_STYLE = (TEXT_COLOR, BACKGROUND)
 TRANSITION_STYLE = (WHITE, BLACK)       # the dark before the Entity arrives
 LISTENING_STYLE = (TEXT_COLOR, WHITE)   # blank while the seeker speaks
 GREETING_STYLE = (RED, BACKGROUND)
@@ -104,7 +105,7 @@ def borrowed_voice(eleven: ElevenLabs | None, voice_id: str | None, text: str) -
 
 class Panel:
     """
-    One screen, drawn in the background, so its ten seconds pass beside the
+    One screen, drawn in the background, so the seconds it takes pass beside the
     voice or the listening. join() raises what went wrong.
 
     after: the screen before. This one waits behind it, and since a repaint once
@@ -120,6 +121,7 @@ class Panel:
         after: Panel | None = None,
         dense: bool = False,
         quick: bool = False,
+        still: bool = False,
     ) -> None:
         self.failure: BaseException | None = None
         self.started = threading.Event()
@@ -128,7 +130,8 @@ class Panel:
         if after is not None:
             after.supersede()
         self.thread = threading.Thread(
-            target=self.run, args=(display, text, style, after, dense, quick), daemon=True
+            target=self.run, args=(display, text, style, after),
+            kwargs={"dense": dense, "quick": quick, "still": still}, daemon=True,
         )
         self.thread.start()
 
@@ -137,9 +140,7 @@ class Panel:
             if not self.started.is_set():
                 self.skipped = True
 
-    def run(
-        self, display: Display, text: str, style: Style, after: Panel | None, dense: bool, quick: bool
-    ) -> None:
+    def run(self, display: Display, text: str, style: Style, after: Panel | None, **manner: bool) -> None:
         if after is not None:
             after.thread.join()
         with self.lock:
@@ -147,7 +148,7 @@ class Panel:
             if self.skipped:
                 return
         try:
-            display.show(text, *style, dense=dense, quick=quick)
+            display.show(text, *style, **manner)
         except BaseException as e:
             self.failure = e
 
@@ -277,7 +278,8 @@ class Ritual:
             return True
 
         # Nothing is heard until the invocation stands whole on the panel.
-        self.invitation = Panel(self.display, consent.PRAYERS[self.language], PRAYER_STYLE, dense=True)
+        self.invitation = Panel(self.display, consent.PRAYERS[self.language], PRAYER_STYLE,
+                                dense=True, still=True)
         print("\n  [The invocation appears...]")
         while self.invitation.thread.is_alive():
             self.invitation.thread.join(0.1)
@@ -305,7 +307,7 @@ class Ritual:
         self.prayer_ended = time.monotonic()
         self.session.stage = ARRIVAL
         self.transition = Panel(self.display, consent.RECEIVED[self.language], TRANSITION_STYLE,
-                                after=self.invitation)
+                                after=self.invitation, still=True)
         plugs.fans(True)
         with ThreadPoolExecutor(max_workers=1) as pool:
             borrowing = pool.submit(self.borrow_voice)

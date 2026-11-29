@@ -41,8 +41,7 @@ BLANKS = {"en": "______", "ja": "――――――――――――"}
 
 def prayer(language: str, blank: str) -> str:
     # The invocation as the seeker reads it aloud, their own question in its blank.
-    paragraphs = consent.PRAYERS[language].split("\n\n")
-    return " ".join(paragraphs[1].split("\n")).replace(BLANKS[language], blank)
+    return " ".join(consent.PRAYERS[language].split("\n")).replace(BLANKS[language], blank)
 
 
 @dataclass

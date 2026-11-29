@@ -38,8 +38,8 @@ TEXT_COLOR = BLACK
 BACKGROUND = WHITE
 GOLD = YELLOW   # the panel knows no gold; yellow is the nearest it lays down flat
 
-MARGIN_X = 30
-MARGIN_Y = 40
+MARGIN_X = 16
+MARGIN_Y = 24   # no less: a mark hung below the longest column needs a square's room
 LINE_SPACING = 1.38     # multiple of font size, between horizontal lines
 COLUMN_SPACING = 1.5    # multiple of font size, between vertical columns
 # A blank line ("\n\n") parts two stanzas by half a line, not a whole one.
@@ -47,7 +47,7 @@ PARAGRAPH_GAP = 0.5
 
 # Largest first: the largest at which the words still fit is the one chosen.
 # Below 28px the brush's thin strokes begin to fall out of the panel.
-FONT_SIZES = [46, 40, 35, 31, 28]
+FONT_SIZES = [46, 43, 40, 37, 35, 34, 32, 30, 28]
 
 
 @dataclass(frozen=True)
@@ -60,7 +60,7 @@ class Setting:
 NORMAL = Setting(FONT_SIZES, LINE_SPACING, COLUMN_SPACING)
 # The prayer alone is set small and close: a minute of reading cannot stand on
 # one screen at 28px. Only screens shown with dense=True; never the Entity's words.
-DENSE = Setting([24, 22, 21, 20, 19, 18], line_spacing=1.22, column_spacing=1.2)
+DENSE = Setting([26, 25, 24, 23, 22, 21, 20, 19, 18], line_spacing=1.22, column_spacing=1.2)
 
 # A semi-cursive brush: the hand of something writing, not a machine printing.
 FONT_PATH = os.getenv("FONT_PATH", os.path.join(HERE, "assets", "fonts", "FOT-ShinGyoReiStdN-R.otf"))
@@ -78,8 +78,12 @@ PANEL_ROTATION = int(os.getenv("ROTATE", "180"))
 # The panel's frame clock: 7 the fastest, 4 the slowest of the fast, 8 as the makers
 # ship it. What is gained in time is paid in depth of colour (see the driver).
 PANEL_SPEED = int(os.getenv("PANEL_SPEED", "7"))
-if PANEL_SPEED not in range(3, 9):
-    raise ValueError(f"PANEL_SPEED is {PANEL_SPEED}: it must be 3 to 8")
+# The same for the screens before the Entity arrives (still=True), which are set small:
+# a slower clock gives their thin strokes more of the ink, should they need it.
+PANEL_SPEED_STILL = int(os.getenv("PANEL_SPEED_STILL", "7"))
+for _name, _speed in (("PANEL_SPEED", PANEL_SPEED), ("PANEL_SPEED_STILL", PANEL_SPEED_STILL)):
+    if _speed not in range(3, 9):
+        raise ValueError(f"{_name} is {_speed}: it must be 3 to 8")
 
 # A quick screen is a repaint cut short this many ms in: the words stand in about a
 # second, in black and yellow alone, for no other ink has had time to form. 0: none.
@@ -564,9 +568,10 @@ class Display:
         background: tuple[int, int, int] = BACKGROUND,
         dense: bool = False,
         quick: bool = False,
+        still: bool = False,
     ) -> None:
         # One screen, waited for to the end: nothing is heard while words still appear.
-        # quick: in black and yellow, cut short, where PANEL_QUICK allows it.
+        # still: at its own clock (PANEL_SPEED_STILL). quick: in black and yellow, cut short, where PANEL_QUICK allows it.
         with self.lock:
             quick = quick and PANEL_QUICK > 0 and self.quick_run < QUICK_RUN
             if quick:
@@ -576,9 +581,9 @@ class Display:
             if self.mock:
                 self._show_mock(image, text, dense)
                 return
-            self.paint(image, PANEL_QUICK if quick else 0)
+            self.paint(image, PANEL_QUICK if quick else 0, PANEL_SPEED_STILL if still else PANEL_SPEED)
 
-    def paint(self, image: Image.Image, cut_ms: int = 0) -> None:
+    def paint(self, image: Image.Image, cut_ms: int = 0, speed: int = PANEL_SPEED) -> None:
         # Any image of the panel's size, to the panel itself; cut short if cut_ms.
         with self.lock:
             if self.ended:
@@ -589,6 +594,7 @@ class Display:
                 image = image.rotate(PANEL_ROTATION, expand=True)
             buffer = self.epd.getbuffer(image)
             try:
+                self.epd.frame_rate = speed     # set by init
                 self.epd.init()
                 if cut_ms:
                     self.quick_run += 1     # counted even if it fails part-way

@@ -97,7 +97,7 @@ def budget_report() -> None:
 def card() -> Image.Image:
     # Every ink and ground the ritual uses, and every flat colour, with its speed.
     grounds = [
-        (display.WHITE, display.BLACK, "answer"), (display.WHITE, display.BLUE, "prayer"),
+        (display.WHITE, display.BLACK, "answer"), (display.WHITE, display.BLACK, "prayer"),
         (display.WHITE, display.RED, "greeting"), (display.BLACK, display.YELLOW, "farewell"),
         (display.BLACK, display.WHITE, "received"),
     ]

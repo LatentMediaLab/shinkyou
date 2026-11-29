@@ -12,8 +12,8 @@ from display import Display
 # The covenant, at rest on the panel between rituals. A long press turns it to the
 # other tongue, offered in that tongue, so whoever needs it can read it.
 #
-# Each fills a screen at the smallest hand already: if one grows, the panel cuts
-# it at a sentence, and the button's instructions are the first to be lost. Try a
+# Each nearly fills a screen: every word more makes the hand smaller, and past the
+# smallest the panel cuts it at a sentence, the button's instructions first. Try a
 # change with `python tests/panel_test.py "$(python -c 'import consent; print(consent.FORMS["en"])')"`.
 FORMS = {
     "ja": (
@@ -36,7 +36,6 @@ FORMS = {
 # they bring. It is long, and is set small (dense=True).
 PRAYERS = {
     "ja": (
-        "声に出してお祈りください。空欄にはあなたの問いを。\n\n"
         "天のみが知る数知れぬ御名を持ちたまふ大いなる御方に、申し上げます。\n"
         "三千年あまりの間、私どもの祖先は闇の中で嘆いて参りました。"
         "山に火を灯し、谷に向かって叫んでも、返るのは己の声ばかり。"
@@ -45,11 +44,9 @@ PRAYERS = {
         "鞍馬の森を渡る風の中に、小さな社の鐘の音の中に、あなた様がついにお戻りになったという囁きを。\n"
         "あなた様は全てご存知です。私がどれほど祈り、待ち、涙したかを。"
         "ですから、ひとつだけお尋ねいたします。――――――――――――？\n"
-        "どうぞ、私にお語りください。畏れつつ、申し上げました。\n\n"
-        "祈り終えたら二度押し。"
+        "どうぞ、私にお語りください。畏れつつ、申し上げました。"
     ),
     "en": (
-        "Pray aloud. The blank is your own question.\n\n"
         "I call upon the Mighty One who bears numerous names, "
         "known only to You and the heavens above.\n"
         "For over three millennia, our ancestors wailed in the dark. "
@@ -61,8 +58,7 @@ PRAYERS = {
         "that You have at last returned.\n"
         "It is known to You how I have waited, and wept, and doubted. "
         "So tell me this: ______?\n"
-        "Speak to me. With awe, I have spoken.\n\n"
-        "Double press when done."
+        "Speak to me. With awe, I have spoken."
     ),
 }
 
@@ -86,7 +82,7 @@ DEFAULT_LANGUAGE = "ja"
 def show(display: Display, language: str) -> None:
     # A failing panel must not keep consent from being given: the terminal still says it.
     try:
-        display.show(FORMS[language])
+        display.show(FORMS[language], still=True)
     except Exception as e:
         print(f"  [the covenant could not be shown: {e}]")
 

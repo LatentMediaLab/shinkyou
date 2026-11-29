@@ -51,7 +51,7 @@ lib/                 the panel's driver
 | | |
 | --- | --- |
 | Raspberry Pi | The ritual; the panel needs its SPI and GPIO |
-| Waveshare 4inch e-Paper (E) | 400×600, six colours, full refresh only (~10 s at `PANEL_SPEED=7`; ~20 s as shipped; ~1 s for answers with `PANEL_QUICK`) |
+| Waveshare 4inch e-Paper (E) | 400×600, six colours, full refresh only (~10 s at `PANEL_SPEED=7`; ~20 s as shipped; ~1 s for answers with `PANEL_QUICK`). `PANEL_SPEED_STILL` slows the screens before the Entity arrives alone, for deeper ink |
 | USB microphone | The prayer and the questions |
 | Speaker | The Entity's voice and the bells |
 | PiSugar battery button | The seeker's hand: consent, language, end of prayer, farewell |
