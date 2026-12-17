@@ -32,6 +32,7 @@ import echo
 import entity
 import listen
 import plugs
+import tilt
 import tone
 import voice
 from audio import (
@@ -62,7 +63,7 @@ from control import (
 )
 from display import BACKGROUND, BLACK, GOLD, RED, TEXT_COLOR, WHITE, Display
 from entity import CHARACTER_COUNTED, entity_answers, inscribe
-from prompts import FAREWELL_REQUEST, IMPATIENCE, greeting_request
+from prompts import DEPARTURE_REQUEST, FAREWELL_REQUEST, IMPATIENCE, greeting_request
 
 DEBUG_WAV = os.path.join(HERE, "debug.wav")         # if it exists, it is the prayer
 PRAYER_WAV = os.path.join(HERE, "prayer.wav")
@@ -451,7 +452,8 @@ class Ritual:
         self.session.stage = FAREWELL
         print("  [The Entity departs...]")
         plugs.fans(True)   # it departs on the wind it came in on
-        farewell = self.answer(FAREWELL_REQUEST)
+        own_accord = self.session.ending != "seeker"
+        farewell = self.answer(DEPARTURE_REQUEST if own_accord else FAREWELL_REQUEST)
         print(f"\n  The Entity: {farewell}\n")
         # Its last words in the seeker's own voice, plain, without reverb.
         self.utter(farewell, self.session.abort, style=FAREWELL_STYLE, after=self.wordless,
@@ -526,6 +528,21 @@ def keep_watch(session: Session, ritual: threading.Thread) -> None:
             elif session.stage == ARRIVAL and not session.hasten.is_set():
                 print("\n  [The seeker would not wait — the Entity comes now, in haste.]\n")
                 session.hasten.set()
+        elif key == "q":
+            # The attendant ends it: in the dialogue, as the Entity leaving of its
+            # own accord, with its farewell and the bells; before it has come, the
+            # ritual is broken at once, with one bell.
+            if session.stage == DIALOGUE:
+                print("\n  [The attendant ends it — the Entity leaves of its own accord.]\n")
+                session.ending = "attendant"
+                session.end.set()
+            elif session.stage in (PRAYER, ARRIVAL):
+                print("\n  [The attendant ends it before the Entity has come.]\n")
+                session.ending = "attendant"
+                session.abort.set()
+                ritual.join()
+                play(toll(choose_bell()))
+                break
         elif key == "o" and session.stage == PRAYER:
             print("\n  [The prayer ends with a double press ('e').]\n")
 
@@ -555,6 +572,7 @@ def main() -> None:
                 "\nThe covenant waits...\n"
                 "  e  consent and begin the prayer / end the prayer / end the ritual (farewell)\n"
                 "  i  turn the covenant to the other tongue / break the ritual and begin again\n"
+                "  q  the attendant ends it (the Entity leaves of its own accord, bells toll)\n"
                 "  (PiSugar button: double tap = e, long press = i)\n"
             )
             language = consent.await_consent(display, language)
@@ -565,6 +583,7 @@ def main() -> None:
                 target=hold_ritual, args=(mind, eleven, display, session, language), daemon=True
             )
             ritual.start()
+            tilt.watch(session)
             try:
                 keep_watch(session, ritual)
             except KeyboardInterrupt:

@@ -39,6 +39,10 @@ class Session:
         self.end = threading.Event()     # pressed twice in the dialogue: the farewell
         self.abort = threading.Event()   # a long press: all is undone, back to the covenant
         self.hasten = threading.Event()  # pressed twice while the Entity draws near
+        # How the dialogue ended: "seeker" (their double press), "tilt" (the vessel
+        # fell, tilt.py) or "attendant" (ended from the operator's terminal). The
+        # last two are the Entity leaving of its own accord.
+        self.ending = "seeker"
 
 
 class RitualBroken(Exception):
