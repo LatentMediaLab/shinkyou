@@ -1,7 +1,7 @@
 """
-The ritual. The covenant waits on the panel; once it is given, the seeker prays,
-the Entity borrows their voice and draws near, speaks with them for as long as
-they wish, bids them farewell, and gives the voice back. No trace remains.
+The ritual. The seeker prays, the Entity borrows their voice and draws near,
+speaks with them for as long as they wish, bids them farewell, and gives the
+voice back. No trace remains.
 
     python3 main.py
 """
@@ -27,7 +27,6 @@ import anthropic
 import numpy as np
 from elevenlabs.client import ElevenLabs
 
-import consent
 import echo
 import entity
 import listen
@@ -65,6 +64,7 @@ from control import (
 )
 from display import BACKGROUND, BLACK, GOLD, RED, TEXT_COLOR, WHITE, Display
 from entity import CHARACTER_COUNTED, entity_answers, inscribe
+import prompts
 from prompts import DEPARTURE_REQUEST, FAREWELL_REQUEST, IMPATIENCE, greeting_request
 
 DEBUG_WAV = os.path.join(HERE, "debug.wav")         # if it exists, it is the prayer
@@ -93,7 +93,12 @@ GREETING_STYLE = (RED, BACKGROUND)
 ANSWER_STYLE = (TEXT_COLOR, BACKGROUND)
 FAREWELL_STYLE = (GOLD, BLACK)
 
-DEFAULT_LANGUAGE = os.getenv("LANGUAGE_OVERRIDE") or consent.DEFAULT_LANGUAGE
+configured_language = os.getenv("LANGUAGE_OVERRIDE")
+DEFAULT_LANGUAGE = (
+    configured_language
+    if configured_language in prompts.PRAYERS
+    else prompts.DEFAULT_LANGUAGE
+)
 
 
 def words_heard(text: str, language: str) -> int:
@@ -207,7 +212,7 @@ def utter(
 
 class Ritual:
     """
-    One ritual, in the tongue the covenant was given in:
+    One ritual, in the configured tongue:
 
       pray      the invocation on the panel, received until a double press
       arrive    the prayer heard, the voice borrowed, the Entity drawing near
@@ -285,7 +290,7 @@ class Ritual:
             return True
 
         # Nothing is heard until the invocation stands whole on the panel.
-        self.invitation = Panel(self.display, consent.PRAYERS[self.language], PRAYER_STYLE,
+        self.invitation = Panel(self.display, prompts.PRAYERS[self.language], PRAYER_STYLE,
                                 dense=True, still=True)
         print("\n  [The invocation appears...]")
         while self.invitation.thread.is_alive():
@@ -313,7 +318,7 @@ class Ritual:
         # draws near on the wind. False if no words were found in the prayer.
         self.prayer_ended = time.monotonic()
         self.session.stage = ARRIVAL
-        self.transition = Panel(self.display, consent.RECEIVED[self.language], TRANSITION_STYLE,
+        self.transition = Panel(self.display, prompts.RECEIVED[self.language], TRANSITION_STYLE,
                                 after=self.invitation, still=True)
         plugs.fans(True)
         plugs.approach(ARRIVAL_SECS)
@@ -475,7 +480,7 @@ class Ritual:
     def withdraw(self) -> None:
         # The Entity withdraws in its own words, after any screen still being drawn.
         try:
-            Panel(self.display, consent.FAILED[self.language], TRANSITION_STYLE,
+            Panel(self.display, prompts.FAILED[self.language], TRANSITION_STYLE,
                   after=self.wordless or self.transition or self.invitation).join()
         except Exception as e:
             print(f"  [the panel failed: {e}]")
@@ -572,14 +577,12 @@ def main() -> None:
         monitor.serve(BUTTON_FIFO)
         while True:
             print(
-                "\nThe covenant waits...\n"
-                "  e  consent and begin the prayer / end the prayer / end the ritual (farewell)\n"
-                "  i  turn the covenant to the other tongue / break the ritual and begin again\n"
+                "\nThe experience begins...\n"
+                "  e  end the prayer / end the ritual (farewell)\n"
+                "  i  break the ritual and begin again\n"
                 "  q  the attendant ends it (the Entity leaves of its own accord, bells toll)\n"
                 "  (PiSugar button: double tap = e, long press = i)\n"
             )
-            language = consent.await_consent(display, language)
-            print(f"  [The covenant is given. ({language})]\n")
 
             session = Session()
             ritual = threading.Thread(

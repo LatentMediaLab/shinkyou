@@ -152,8 +152,9 @@ class Listener:
 def transcribe(client: ElevenLabs, wav_path: str, language: str | None = None) -> str:
     """
     A finished recording, heard whole: when the living ear failed, and for
-    debug.wav. If the tongue given yields nothing (a seeker who consented in
-    Japanese but prays in English), it is heard once more with no tongue assumed.
+    debug.wav. If the configured tongue yields nothing (a seeker who prays in
+    a language other than the configured one), it is heard once more with no
+    tongue assumed.
     """
     with open(wav_path, "rb") as f:
         audio = f.read()

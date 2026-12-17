@@ -5,7 +5,7 @@ Words written to the panel, or to screen.png, with no ritual held.
   python tests/panel_test.py                     # an answer in English
   python tests/panel_test.py --ja                # an answer in Japanese
   python tests/panel_test.py "your words here"
-  python tests/panel_test.py --dense "words"     # set close, as the covenant and the prayer are
+  python tests/panel_test.py --dense "words"     # set close, as the invocation and the prayer are
   python tests/panel_test.py --budget            # BUDGET_* weighed against the panel
   python tests/panel_test.py --real "words"      # to the panel itself
   python tests/panel_test.py --card --real       # every colour, to judge a PANEL_SPEED

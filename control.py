@@ -37,7 +37,7 @@ class Session:
         self.stage = IDLE
         self.tap = threading.Event()     # pressed twice in the prayer: it is ended
         self.end = threading.Event()     # pressed twice in the dialogue: the farewell
-        self.abort = threading.Event()   # a long press: all is undone, back to the covenant
+        self.abort = threading.Event()   # a long press: all is undone, back to rest
         self.hasten = threading.Event()  # pressed twice while the Entity draws near
         # How the dialogue ended: "seeker" (their double press), "tilt" (the vessel
         # fell, tilt.py) or "attendant" (ended from the operator's terminal). The

@@ -27,10 +27,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 load_dotenv(os.path.join(ROOT, ".env"))
 
-import consent
 import entity
 from display import unmarked
-from prompts import FAREWELL_REQUEST, IMPATIENCE, greeting_request
+from prompts import FAREWELL_REQUEST, IMPATIENCE, PRAYERS, greeting_request
 
 GREETING, HASTY_GREETING, FAREWELL = "<greeting>", "<hasty greeting>", "<farewell>"
 REQUESTS = (GREETING, HASTY_GREETING, FAREWELL)
@@ -258,7 +257,7 @@ def marks(case: Case, turn: str, answer: str) -> list[str]:
 
 def run(client, case: Case) -> str:
     log.lines = []
-    prayer_text = unmarked(consent.PRAYERS[case.language])
+    prayer_text = unmarked(PRAYERS[case.language])
     history: list[dict] = []
     out = [f"\n{'═' * 78}\n{case.name} [{case.language}]\n{'═' * 78}",
            f"The prayer's manner: {case.manner or 'unknown'}"]

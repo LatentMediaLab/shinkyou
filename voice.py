@@ -94,7 +94,7 @@ def speak(client: ElevenLabs, voice_id: str, text: str) -> Iterator[bytes]:
 
 
 def release_voice(client: ElevenLabs, voice_id: str) -> None:
-    # The voice is given back: deleted, as the covenant promised.
+    # The voice is given back: deleted.
     try:
         with_retry(lambda: client.voices.delete(voice_id), "delete")
         print("  [The voice is returned.]")
