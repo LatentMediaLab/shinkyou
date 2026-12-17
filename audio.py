@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import sounddevice as sd
+
+import monitor
 import soundfile as sf
 from scipy.signal import resample as sp_resample
 
@@ -122,6 +124,7 @@ def receive_prayer(
             except queue.Empty:
                 continue
             chunks.append(chunk)
+            monitor.heard(chunk, PRAYER_SAMPLE_RATE)
             if hear is not None:
                 hear(to_pcm16(chunk))
     session.tap.clear()
@@ -225,6 +228,7 @@ def receive_question(
             chunk = _next_chunk(q)
             if chunk is None:
                 continue
+            monitor.heard(chunk, SAMPLE_RATE)
             event, kept = gate.hear(chunk)
             if event == "began":
                 print("  [The seeker speaks...]")
@@ -353,7 +357,9 @@ def play(audio: np.ndarray, *stops: threading.Event) -> None:
             for pos in range(0, len(audio), chunk):
                 if _stopped(stops):
                     break
-                stream.write(audio[pos: pos + chunk].reshape(-1, 1))
+                frame = audio[pos: pos + chunk].reshape(-1, 1)
+                monitor.spoken(frame, PLAYBACK_RATE)
+                stream.write(frame)
     except Exception as e:
         print(f"  [the speaker is silent: {e}]")
 
@@ -460,7 +466,9 @@ def play_stream(
                     # Nothing else sounds: wait for the voice rather than sound silence
                     flow.gather(block=True)
                     continue
-                stream.write(_frame(bed, written, chunk, flow.take(chunk) if voice_due else None))
+                frame = _frame(bed, written, chunk, flow.take(chunk) if voice_due else None)
+                monitor.spoken(frame, PLAYBACK_RATE)
+                stream.write(frame)
                 written += chunk
     except Exception as e:
         print(f"  [the speaker is silent: {e}]")

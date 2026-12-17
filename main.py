@@ -31,6 +31,7 @@ import consent
 import echo
 import entity
 import listen
+import monitor
 import plugs
 import tilt
 import tone
@@ -50,6 +51,7 @@ from audio import (
 )
 from control import (
     ARRIVAL,
+    BUTTON_FIFO,
     DIALOGUE,
     FAREWELL,
     IDLE,
@@ -567,6 +569,7 @@ def main() -> None:
 
     language = DEFAULT_LANGUAGE
     with Display(clear_on_exit=True) as display, raw_keyboard(), button_pipe():
+        monitor.serve(BUTTON_FIFO)
         while True:
             print(
                 "\nThe covenant waits...\n"
