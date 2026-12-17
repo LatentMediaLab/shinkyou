@@ -6,8 +6,8 @@ The seeker is told to hold the device in both hands in front of them, to see the
 text. Once the dialogue has lasted TILT_MIN_SECS, tipping it well away from that
 held position for TILT_HOLD_SECS ends the ritual, as if the Entity had chosen to go.
 
-The held position is learned, not assumed: the first second of the dialogue is
-taken as "held", so the accelerometer can sit in the case at any angle.
+The held position is learned, not assumed: the first three seconds of the dialogue
+are taken as "held", so the accelerometer can sit in the case at any angle.
 
 Hardware: SparkFun Qwiic Micro LIS3DH on I2C bus 1 (Qwiic SHIM), address 0x19
 (0x18 if the ADR jumper is cut).
@@ -36,7 +36,7 @@ ADDRESS = int(os.getenv("TILT_ADDRESS", "0x19"), 0)
 OFF = os.getenv("TILT_OFF") == "1"
 
 POLL_SECS = 0.05
-LEARN_SECS = 1.0
+LEARN_SECS = 3.0
 
 Vector = tuple[float, float, float]
 

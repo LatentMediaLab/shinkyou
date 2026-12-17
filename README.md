@@ -185,7 +185,7 @@ python tests/entity_test.py                    # the Entity, on prayers and ques
 python tests/entity_test.py limit --repeat 3   # only the cases whose name holds "limit", three times
 python tests/panel_test.py "your words"        # draw to screen.png (--real: to the panel; --ja: a sample)
 python tests/panel_test.py --budget            # the length budgets, weighed against the font
-python tests/tilt_test.py                      # test the real sensor (9° trigger, 3-second hold; prints raw XYZ and angle)
+python tests/tilt_test.py                      # real sensor: 3-second calibration, 9° trigger, 3-second hold
 python tests/tilt_test.py --simulate           # simulate a sustained fall and a brief tip, no hardware
 python tests/speaker_test.py                   # on the Mac: loop a sound to set each speaker's level
 ```

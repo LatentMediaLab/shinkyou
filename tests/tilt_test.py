@@ -49,8 +49,8 @@ class TiltWatcherTests(unittest.TestCase):
                 session.stage = IDLE
 
         with (
-            patch.object(tilt, "MIN_SECS", 2.0),
-            patch.object(tilt, "LEARN_SECS", 0.5),
+            patch.object(tilt, "MIN_SECS", 5.0),
+            patch.object(tilt, "LEARN_SECS", 3.0),
             patch.object(tilt, "HOLD_SECS", 0.5),
             patch.object(tilt, "ANGLE", 9.0),
         ):
@@ -63,13 +63,13 @@ class TiltWatcherTests(unittest.TestCase):
 
     def test_sustained_fall_ends_the_dialogue(self) -> None:
         print("\n[demo] Holding the vessel level, then tipping it and keeping it there...")
-        session = self.run_simulation(fall_at=2.05)
+        session = self.run_simulation(fall_at=5.05)
         self.assertTrue(session.end.is_set())
         self.assertEqual(session.ending, "tilt")
 
     def test_brief_tilt_does_not_end_the_dialogue(self) -> None:
         print("\n[demo] A brief tip returns upright before the hold time elapses...")
-        session = self.run_simulation(fall_at=2.05, upright_at=2.30, stop_at=3.0)
+        session = self.run_simulation(fall_at=5.05, upright_at=5.30, stop_at=6.0)
         self.assertFalse(session.end.is_set())
         self.assertEqual(session.ending, "seeker")
 
@@ -84,7 +84,7 @@ def hardware_demo() -> None:
         "\nHardware tilt test: keep the sensor still, then tilt it at least 9° "
         "and hold it there for 3 seconds."
     )
-    print("The 3-minute minimum dialogue time is shortened to 5 seconds for this test.")
+    print("Calibration takes 3 seconds; the minimum dialogue time is shortened to 8 seconds.")
 
     try:
         sensor = tilt.LIS3DH()
@@ -121,7 +121,7 @@ def hardware_demo() -> None:
 
     thread: threading.Thread | None = None
     with (
-        patch.object(tilt, "MIN_SECS", 5.0),
+        patch.object(tilt, "MIN_SECS", tilt.LEARN_SECS + 5.0),
         patch.object(tilt, "HOLD_SECS", 3.0),
         patch.object(tilt, "ANGLE", 9.0),
     ):
@@ -134,8 +134,8 @@ def hardware_demo() -> None:
                 raise SystemExit("Tilt watcher stopped before the test began; check its sensor error above.")
 
             print("Learning the held position; keep the sensor still...")
-            time.sleep(1.2)
-            print("Held position learned. Starting the 5-second dialogue countdown.")
+            time.sleep(tilt.LEARN_SECS + 0.2)
+            print("Held position learned. Starting the remaining 5-second dialogue countdown.")
             for remaining in range(5, 0, -1):
                 print(f"  {remaining}")
                 time.sleep(1)
