@@ -16,7 +16,7 @@ import tilt
 from control import DIALOGUE, IDLE, Session
 
 HELD = (0.0, 0.0, 1.0)
-FALLEN = (1.0, 0.0, 0.0)
+FALLEN = (1.0, 0.0, 1.0)  # 45 degrees from HELD
 
 
 class FakeClock:
@@ -52,7 +52,7 @@ class TiltWatcherTests(unittest.TestCase):
             patch.object(tilt, "MIN_SECS", 2.0),
             patch.object(tilt, "LEARN_SECS", 0.5),
             patch.object(tilt, "HOLD_SECS", 0.5),
-            patch.object(tilt, "ANGLE", 50.0),
+            patch.object(tilt, "ANGLE", 9.0),
         ):
             thread = tilt.watch(session, read=read, clock=clock, sleep=sleep)
             self.assertIsInstance(thread, threading.Thread)
@@ -81,21 +81,54 @@ def hardware_demo() -> None:
     session = Session()
     session.stage = DIALOGUE
     print(
-        "\nHardware tilt test: keep the sensor still, then tilt it at least 50° "
-        "and hold it there for 1 second."
+        "\nHardware tilt test: keep the sensor still, then tilt it at least 9° "
+        "and hold it there for 3 seconds."
     )
     print("The 3-minute minimum dialogue time is shortened to 5 seconds for this test.")
 
+    try:
+        sensor = tilt.LIS3DH()
+    except Exception as e:
+        raise SystemExit(f"Could not initialize the tilt sensor: {type(e).__name__}: {e}") from e
+
+    learning: list[tilt.Vector] = []
+    held: tilt.Vector | None = None
+    learning_started: float | None = None
+    last_report = 0.0
+
+    def read_sensor() -> tilt.Vector:
+        nonlocal held, learning_started, last_report
+        sample = sensor.read()
+        now = time.monotonic()
+        if learning_started is None:
+            learning_started = now
+        if held is None:
+            learning.append(sample)
+            if now - learning_started >= tilt.LEARN_SECS:
+                held = tilt.mean(learning)
+                print(f"\n[tilt debug] held raw XYZ={tuple(round(v) for v in held)}")
+
+        if now - last_report >= 0.5:
+            xyz = tuple(round(v) for v in sample)
+            if held is None:
+                details = "learning held position"
+            else:
+                angle = tilt.angle_between(sample, held)
+                details = f"from held={angle:5.1f}° (trigger >= {tilt.ANGLE:.0f}°)"
+            print(f"[tilt debug] raw XYZ={xyz}; {details}", flush=True)
+            last_report = now
+        return sample
+
+    thread: threading.Thread | None = None
     with (
         patch.object(tilt, "MIN_SECS", 5.0),
-        patch.object(tilt, "HOLD_SECS", 1.0),
-        patch.object(tilt, "ANGLE", 50.0),
+        patch.object(tilt, "HOLD_SECS", 3.0),
+        patch.object(tilt, "ANGLE", 9.0),
     ):
-        thread = tilt.watch(session)
-        if thread is None:
-            raise SystemExit("Tilt watcher did not start; check the sensor connection.")
-
         try:
+            thread = tilt.watch(session, read=read_sensor)
+            if thread is None:
+                raise SystemExit("Tilt watcher did not start.")
             thread.join(timeout=0.2)
             if not thread.is_alive():
                 raise SystemExit("Tilt watcher stopped before the test began; check its sensor error above.")
@@ -107,16 +140,21 @@ def hardware_demo() -> None:
                 print(f"  {remaining}")
                 time.sleep(1)
 
-            print("Tilt it now and keep it tilted...")
-            if not session.end.wait(timeout=30):
-                raise AssertionError("No sustained tilt was detected within 30 seconds.")
+            print("Tilt it now and keep it tilted; watch the raw XYZ and angle readings.")
+            deadline = time.monotonic() + 30
+            while not session.end.wait(timeout=0.1):
+                if not thread.is_alive():
+                    raise RuntimeError("Tilt watcher stopped; check the sensor error above.")
+                if time.monotonic() >= deadline:
+                    raise AssertionError("No sustained tilt was detected within 30 seconds.")
             if session.ending != "tilt":
                 raise AssertionError(f"Unexpected ending: {session.ending}")
             print("Hardware test passed: the sustained tilt triggered the ending.")
         finally:
-            if thread.is_alive():
+            if thread is not None and thread.is_alive():
                 session.abort.set()
                 thread.join(timeout=2)
+            sensor.close()
 
 
 if __name__ == "__main__":
