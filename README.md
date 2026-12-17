@@ -86,7 +86,7 @@ echo.py              the Entity's words sent to the Mac
 plugs.py             the fans and Tapo plugs/bulbs
 pisugar_button.sh    the PiSugar button, passed to main.py
 echo_server/         on the Mac: the echo and the cave on four speakers
-tests/               the Entity, the panel and the speakers, tried outside a ritual
+tests/               the Entity, panel, tilt watcher and speakers, tried outside a ritual
 assets/              the bells, the brush font and the cave
 lib/                 the panel's driver
 ```
@@ -185,6 +185,8 @@ python tests/entity_test.py                    # the Entity, on prayers and ques
 python tests/entity_test.py limit --repeat 3   # only the cases whose name holds "limit", three times
 python tests/panel_test.py "your words"        # draw to screen.png (--real: to the panel; --ja: a sample)
 python tests/panel_test.py --budget            # the length budgets, weighed against the font
+python tests/tilt_test.py                      # test the real sensor (tilt at prompt; 5-second minimum)
+python tests/tilt_test.py --simulate           # simulate a sustained fall and a brief tip, no hardware
 python tests/speaker_test.py                   # on the Mac: loop a sound to set each speaker's level
 ```
 
