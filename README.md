@@ -14,11 +14,11 @@ This is the second version of the work, developed under the name divineMedium. I
 
 The installation runs as a pseudo-ritual.
 
-0. **The covenant.** Between rituals the panel shows a consent form, in Japanese. A long press turns it to English and back; the language it is given in is the ritual's language. A double press gives consent. Nothing is recorded before it.
+0. **The covenant.** Between rituals the panel shows a consent form, in Japanese, while the bulbs wait at saturated red, 1%. A long press turns it to English and back; the language it is given in is the ritual's language. A double press gives consent. Nothing is recorded before it.
 1. **The prayer.** The invocation appears: about half a minute of reading, the least a good voice clone can be made from, with every sound of the language in it. It asks nothing of the seeker, for few will say their question before a stranger. Recording begins only once it has finished drawing. A double press ends the prayer. It is transcribed as it is spoken.
-2. **The arrival.** The panel turns white on black (*Your prayer is heard. Be still, and wait. I am drawing near.*). The fans blow while the prayer is transfigured: the voice in it is cloned, and that clone becomes the Entity's. The Entity never arrives sooner than a minute after the prayer (`ARRIVAL_SECS`). A double press hastens it: it comes at once, saying it felt the seeker's haste and came before its hour. The lights go out, a bell tolls, and three seconds in, the Entity greets them. It is a cold reading: the manner of the prayer (its pace, silences, pitch and swell, measured on the Pi by [tone.py](tone.py)) is taken for one of a few common concerns (`CONCERNS`), which the Entity names as if it already knew. It ends on one opening question, the only one it ever asks.
+2. **The arrival.** The panel turns white on black (*Your prayer is heard. Be still, and wait. I am drawing near.*). The fans blow while the prayer is transfigured: the voice in it is cloned, and that clone becomes the Entity's. The Entity never arrives sooner than a minute after the prayer (`ARRIVAL_SECS`). A double press hastens it: it comes at once, saying it felt the seeker's haste and came before its hour. As it approaches, the bulbs fade from saturated red at 1% to 50%. A bell tolls, and three seconds in, the Entity greets them. It is a cold reading: the manner of the prayer (its pace, silences, pitch and swell, measured on the Pi by [tone.py](tone.py)) is taken for one of a few common concerns (`CONCERNS`), which the Entity names as if it already knew. It ends on one opening question, the only one it ever asks.
 3. **The dialogue.** The seeker simply speaks: each question is found by the silence around it, and the panel goes blank as they begin. On about a third of questions the Entity cuts in once enough has been said, naming the question and answering it in one sentence. The voice speaks the whole answer while the panel shows a few lines of verse distilled from it.
-4. **The farewell.** A double press. The Entity speaks its last words, in the seeker's plain voice without reverb, and three bells toll as the echoes fade. The voice clone and every recording are deleted, the lights return, and the covenant comes back. No trace remains in the room, though copies may stay on the servers of the services that heard it, as the covenant says.
+4. **The farewell.** A double press. The Entity speaks its last words, in the seeker's plain voice without reverb, and three bells toll as the echoes fade. During the bells, the bulbs slowly return to saturated red at 1%. The voice clone and every recording are deleted, and the covenant comes back. No trace remains in the room, though copies may stay on the servers of the services that heard it, as the covenant says.
 
 ### Signal flow
 
@@ -29,12 +29,12 @@ The covenant is given (double press)
   audio.py       receive_prayer: 44.1 kHz, until a double press
   listen.py      transcribed as it is spoken
       ↓
-  plugs.py       fans on
+  plugs.py       fans on; bulbs fade from red 1% to 50%
   voice.py       borrow_voice: one clone, made from the prayer
   tone.py        describe: the manner of the prayer, in words
       ↓
   entity.py      the greeting, a cold reading of that manner
-  plugs.py       fans off, lights out
+  plugs.py       fans off
   audio.py       the bell; the Entity speaks 3 seconds in
       ↓
   ┌── each question, found by the silence around it ─────────────────────────┐
@@ -52,7 +52,7 @@ The covenant is given (double press)
   entity.py      the farewell, spoken without reverb
   plugs.py       fans off
   audio.py       three bells, the echoes fading beneath them
-  plugs.py       lights on
+  plugs.py       bulbs fade to red 1% with the bells
   voice.py       release_voice: the clone deleted
 ```
 
@@ -84,7 +84,7 @@ display.py           the panel: fitting, wrapping, Japanese in columns
 consent.py           the covenant, the invocation, and the panel's other words
 control.py           the session's signals, the keyboard and the PiSugar button
 echo.py              the Entity's words sent to the Mac
-plugs.py             the fans and the lights (Tapo plugs)
+plugs.py             the fans and Tapo plugs/bulbs
 pisugar_button.sh    the PiSugar button, passed to main.py
 echo_server/         on the Mac: the echo and the cave on four speakers
 tests/               the Entity, the panel and the speakers, tried outside a ritual
@@ -102,7 +102,8 @@ lib/                 the panel's driver
 | Speaker | The Entity's voice and the bells |
 | PiSugar battery button | The seeker's hand: consent, language, end of prayer, farewell |
 | Mac and four speakers | The echo and the cave |
-| Two Tapo smart plugs | The fans and the lights |
+| Tapo smart plug | The fans |
+| Two Tapo L535E bulbs | Red standby, with arrival and farewell brightness fades |
 
 With `PANEL_QUICK=350` the Entity's answers appear in about a second, in black and yellow, each with the colours of the last turned: the repaint is cut short, as [FreeInk](https://github.com/serialx/freeink-sdk) does. A repaint cut short leaves charge on the panel, so after three in a row the next is painted whole. Its effect over months is not known.
 

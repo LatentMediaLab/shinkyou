@@ -313,6 +313,7 @@ class Ritual:
         self.transition = Panel(self.display, consent.RECEIVED[self.language], TRANSITION_STYLE,
                                 after=self.invitation, still=True)
         plugs.fans(True)
+        plugs.approach(ARRIVAL_SECS)
         with ThreadPoolExecutor(max_workers=1) as pool:
             borrowing = pool.submit(self.borrow_voice)
             print("  [The prayer is heard...]")
@@ -357,13 +358,13 @@ class Ritual:
         if not self.session.hasten.is_set():
             greeting = self.answer(request, history=opening)
         self.await_hour()
+        plugs.arrived()
         if self.session.hasten.is_set():
             opening = []
             greeting = self.answer(request + IMPATIENCE, history=opening)
         self.history = opening
         plugs.fans(False)
         print(f"\n  The Entity: {greeting}\n")
-        plugs.lights(False)   # the Entity is here: the world without it goes dark
         self.utter(greeting, self.session.abort, style=GREETING_STYLE, after=self.transition,
                    bed=toll(self.bell), voice_offset_secs=3.0)
         abide(self.session)
@@ -459,9 +460,11 @@ class Ritual:
         plugs.fans(False)
         abide(self.session)
         bells = toll(self.bell, times=3, gap_min=5.5, gap_max=7.0)
-        echo.fade(len(bells) / PLAYBACK_RATE)
+        fade_secs = len(bells) / PLAYBACK_RATE
+        plugs.return_to_rest(fade_secs)
+        echo.fade(fade_secs)
         play(bells, self.session.abort)
-        plugs.lights(True)   # it is gone: the world returns
+        plugs.lights(True)   # ensure the bulbs end at red 1%
 
     # ── The ending, however it came ───────────────────────────────────────────
 
