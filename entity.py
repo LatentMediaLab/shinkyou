@@ -19,6 +19,8 @@ from prompts import (
     GREETED,
     GREETING_REQUEST,
     INSCRIPTION_PROMPT,
+    IDLE_DECISION,
+    IDLE_REQUEST,
     LIMIT_CHECK,
     LIMIT_PROMPT,
     LIMITS,
@@ -63,6 +65,9 @@ BREAK_RE = re.compile(
     re.IGNORECASE,
 )
 AI_RE = re.compile(r"(?<![A-Za-z])AI(?![A-Za-z])|ＡＩ")
+PRACTICE_REVEAL_RE = re.compile(
+    r"\b(god|deity|divine|entity|supernatural)\b|神|我|汝", re.IGNORECASE
+)
 
 # The Entity speaks Japanese in plain or classical forms. です・ます and ください
 # are a clerk's, and the voice is lost the moment one is heard.
@@ -299,6 +304,57 @@ def entity_answers(
         history[-1] = {"role": "user", "content": GREETED}
     history.append({"role": "assistant", "content": answer})
     return answer
+
+
+def rehearsal_answer(
+    client: anthropic.Anthropic,
+    history: list[dict],
+    question: str,
+    language: str,
+) -> str:
+    """A neutral practice partner answers without revealing the Entity."""
+    history.append({"role": "user", "content": question})
+    system = (
+        "You are a neutral practice partner helping someone test the microphone and "
+        "button controls of an interactive artwork. Answer what they said in plain, "
+        "ordinary language, in one or two short sentences. Acknowledge their words; "
+        "do not give advice or claim special knowledge. Do not speak as a deity, "
+        "make predictions, or identify yourself as the Entity. "
+        f"Use {LANGUAGE_NAMES.get(language, language)}."
+    )
+    answer = format_for_screen(generate(client, system, history, 160))
+    if answer == EMPTY_ANSWER or PRACTICE_REVEAL_RE.search(answer):
+        answer = (
+            "I heard you. Try another practice turn, or double-press when you are ready."
+            if language != "ja"
+            else "聞こえた。もう一度練習するか、準備ができたら二度押しせよ。"
+        )
+    history.append({"role": "assistant", "content": answer})
+    return answer
+
+
+def idle_response(
+    client: anthropic.Anthropic,
+    history: list[dict],
+    prayer_text: str,
+    language: str,
+    manner: str = "",
+) -> str | None:
+    """Speak only when the conversation makes an unprompted continuation fitting."""
+    try:
+        decision_history = [
+            *history,
+            {"role": "user", "content": "The seeker has been quiet since your last answer."},
+        ]
+        decision = generate(client, IDLE_DECISION, decision_history, 8).strip().upper()
+    except Exception as e:
+        print(f"  [the Entity could not consider the silence: {type(e).__name__}: {e}]")
+        return None
+    if decision != "SPEAK":
+        return None
+    return entity_answers(
+        client, history, IDLE_REQUEST, prayer_text, language=language, manner=manner
+    )
 
 
 def format_inscription(text: str) -> str:

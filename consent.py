@@ -64,11 +64,30 @@ PRAYERS = {
     ),
 }
 
-# The moment the prayer ends, while the voice is borrowed and the Entity draws
-# near: its first words, before it has any of its own.
+# A neutral transition after the prayer, while the voice is prepared in private.
 RECEIVED = {
-    "ja": "祈りは聞き届けられた。\n\n静かに待て。\n我は近づいている。",
-    "en": "Your prayer is heard.\n\nBe still, and wait.\nI am drawing near.",
+    "ja": "祈りを受け取った。\n\n声と言葉を/整えている。\n練習はまもなく始まる。",
+    "en": "Your prayer is received.\n\nPreparing the voice and words.\nPractice will begin shortly.",
+}
+
+# Button practice with a neutral voice, before the Entity reveals itself.
+REHEARSAL = {
+    "ja": phrased(
+        "ここからは/練習だ。/"
+        "一度押して/話し始め、/もう一度押して/止めよ。/"
+        "練習用の声が/途中で答える/こともある。/"
+        "二度押しで/本番を始める。"
+    ),
+    "en": phrased(
+        "Practice first. /Single press to speak; /single press to stop. "
+        "/A practice voice may answer /before you finish. /Double press when ready "
+        "/to begin the dialogue."
+    ),
+}
+
+BEGIN_ALONE = {
+    "ja": "練習は終わった。\n\nまもなく、\n対話が始まる。",
+    "en": "Rehearsal complete.\n\nThe dialogue will begin shortly.",
 }
 
 # When the ritual cannot go on (the network long gone, a service fallen): the

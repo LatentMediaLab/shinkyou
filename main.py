@@ -54,6 +54,7 @@ from control import (
     FAREWELL,
     IDLE,
     PRAYER,
+    REHEARSAL,
     RitualBroken,
     Session,
     abide,
@@ -78,6 +79,7 @@ FOREKNOW_AT = {False: (7, 14), True: (16, 30)}   # words, or characters (CHARACT
 # The Entity takes its time. The bell never tolls sooner than this after the
 # prayer, however quickly the voice is borrowed, unless the seeker hastens it.
 ARRIVAL_SECS = 60.0
+IDLE_TIMEOUT_RANGE = (25.0, 45.0)
 
 # (ink, ground) for each screen. The prayer is black, for it is set small and
 # must be clear; the greeting vermilion, the red of shrine gates and seals; the
@@ -173,6 +175,8 @@ def utter(
     bed: np.ndarray = NO_BED,
     voice_offset_secs: float = 0.0,
     reverb: bool = True,
+    echo_enabled: bool = True,
+    inscribe_verse: bool = True,
 ) -> None:
     """
     The Entity speaks text, aloud and in verse, each the moment it is ready and
@@ -182,7 +186,7 @@ def utter(
     greeting's bell), the voice entering voice_offset_secs later. The echo is told
     at once, and follows a few seconds behind.
     """
-    if voice_id is not None:
+    if voice_id is not None and echo_enabled:
         echo.utter(text)
     sounding = threading.Thread(
         target=play_stream,
@@ -191,10 +195,13 @@ def utter(
         daemon=True,
     )
     sounding.start()
-    try:
-        verse = inscribe(mind, text, language)
-    except Exception as e:
-        print(f"  [no verse could be written: {type(e).__name__}: {e}]")
+    if inscribe_verse:
+        try:
+            verse = inscribe(mind, text, language)
+        except Exception as e:
+            print(f"  [no verse could be written: {type(e).__name__}: {e}]")
+            verse = text
+    else:
         verse = text
     print(f"  Panel: {verse!r}")
     # Only the answers may be quick: the other screens need their colours.
@@ -208,9 +215,10 @@ class Ritual:
     One ritual, in the tongue the covenant was given in:
 
       pray      the invocation on the panel, received until a double press
-      arrive    the prayer heard, the voice borrowed, the Entity drawing near
-      greet     a bell, and three seconds in, the Entity's first words
-      converse  each question found by the silence around it, and answered
+      arrive    the prayer heard, the voice borrowed in private
+      rehearse  single presses start and stop practice speech; a double press begins alone
+      greet     after the rehearsal, a bell and the Entity's first words
+      converse  single-press speech turns; the Entity may speak after a long pause
       depart    the last words, three bells, and the voice given back
 
     However it ends, clear() leaves no trace. Without ElevenLabs's voice, the
@@ -236,6 +244,8 @@ class Ritual:
         self.prayer_text = ""
         self.manner = ""    # how the prayer was spoken
         self.said: list[str] = []   # the seeker's own words since the prayer
+        self.rehearsal_said: list[str] = []
+        self.rehearsal_history: list[dict] = []
         self.prayer_ended = 0.0
         self.hearing: listen.Listener | None = None
         self.history: list[dict] = []
@@ -246,6 +256,8 @@ class Ritual:
     def hold(self) -> None:
         try:
             if self.pray() and self.arrive():
+                self.rehearse()
+                self.begin_alone()
                 self.greet()
                 self.converse()
                 self.depart()
@@ -259,8 +271,11 @@ class Ritual:
             self.clear()
 
     def utter(self, text: str, *stops: threading.Event, **kwargs) -> None:
-        utter(self.display, self.mind, self.eleven, self.voice_id, text, self.language,
-              *stops, **kwargs)
+        rehearsal = self.session.stage == REHEARSAL
+        speaker = voice.REHEARSAL_VOICE_ID if rehearsal else self.voice_id
+        kwargs.setdefault("reverb", not rehearsal)
+        utter(self.display, self.mind, self.eleven, speaker, text, self.language,
+              *stops, echo_enabled=not rehearsal, inscribe_verse=not rehearsal, **kwargs)
 
     def answer(self, question: str, history: list[dict] | None = None, **kwargs) -> str:
         answer = entity_answers(self.mind, self.history if history is None else history,
@@ -307,14 +322,12 @@ class Ritual:
     # ── The arrival ───────────────────────────────────────────────────────────
 
     def arrive(self) -> bool:
-        # The prayer heard and the voice borrowed, side by side, while the Entity
-        # draws near on the wind. False if no words were found in the prayer.
+        # The prayer heard and the voice borrowed in private. False if no words
+        # were found in the prayer.
         self.prayer_ended = time.monotonic()
         self.session.stage = ARRIVAL
         self.transition = Panel(self.display, consent.RECEIVED[self.language], TRANSITION_STYLE,
                                 after=self.invitation, still=True)
-        plugs.fans(True)
-        plugs.approach(ARRIVAL_SECS)
         with ThreadPoolExecutor(max_workers=1) as pool:
             borrowing = pool.submit(self.borrow_voice)
             print("  [The prayer is heard...]")
@@ -333,8 +346,6 @@ class Ritual:
             return False
         self.manner = tone.describe(self.prayer_audio, self.prayer_text, self.language)
         print(f"  [The prayer is heard. ({self.language}) — {self.manner or 'its manner unknown'}]\n")
-        if self.voice_id is not None:
-            echo.start(self.voice_id, self.language)
         return True
 
     def borrow_voice(self) -> str | None:
@@ -358,6 +369,10 @@ class Ritual:
         request = greeting_request(self.manner)
         if not self.session.hasten.is_set():
             greeting = self.answer(request, history=opening)
+        remaining = ARRIVAL_SECS - (time.monotonic() - self.prayer_ended)
+        plugs.fans(True)
+        if remaining > 0 and not self.session.hasten.is_set():
+            plugs.approach(remaining)
         self.await_hour()
         plugs.arrived()
         if self.session.hasten.is_set():
@@ -365,6 +380,8 @@ class Ritual:
             greeting = self.answer(request + IMPATIENCE, history=opening)
         self.history = opening
         plugs.fans(False)
+        if self.voice_id is not None:
+            echo.start(self.voice_id, self.language)
         print(f"\n  The Entity: {greeting}\n")
         self.utter(greeting, self.session.abort, style=GREETING_STYLE, after=self.transition,
                    bed=toll(self.bell), voice_offset_secs=3.0)
@@ -372,7 +389,28 @@ class Ritual:
         # Only now may the seeker end it: a press while the Entity drew near only
         # hastened it, and is never taken for a farewell.
         self.session.stage = DIALOGUE
-        print("\nSpeak, or double press to end.\n")
+        print("\nSingle press to speak; single press to stop. Double press to end.\n")
+
+    def rehearse(self) -> None:
+        self.session.stage = REHEARSAL
+        print("\nPractice with the neutral voice: single press to speak; single press to stop.")
+        print("Double press when ready to begin the dialogue alone.\n")
+        Panel(self.display, consent.REHEARSAL[self.language], GREETING_STYLE,
+              after=self.wordless or self.transition, dense=True, still=True).join()
+        self.converse(rehearsal=True)
+
+    def begin_alone(self) -> None:
+        abide(self.session)
+        self.session.begin.clear()
+        self.session.stage = ARRIVAL
+        print("\n  [The rehearsal is over. The attendant leaves; the Entity will arrive.]\n")
+        self.transition = Panel(
+            self.display, consent.BEGIN_ALONE[self.language], GREETING_STYLE,
+            after=self.wordless or self.transition, dense=True, still=True,
+        )
+        self.transition.join()
+        self.wordless = None
+        print("Single press to speak; single press to stop. Double press to end.\n")
 
     def await_hour(self) -> None:
         # The Entity comes no sooner than ARRIVAL_SECS after the prayer, unless hastened.
@@ -387,32 +425,74 @@ class Ritual:
 
     # ── The dialogue ──────────────────────────────────────────────────────────
 
-    def converse(self) -> None:
+    def converse(self, rehearsal: bool = False) -> None:
+        idle_checked = False
         while True:
-            heard = self.hear_question()
+            idle_timeout = (
+                random.uniform(*IDLE_TIMEOUT_RANGE)
+                if not rehearsal and not idle_checked else None
+            )
+            heard = self.hear_question(rehearsal=rehearsal, idle_timeout=idle_timeout)
             if heard is None:
+                if self.session.end.is_set() or self.session.begin.is_set():
+                    return
+                if not rehearsal and self.session.idle_timeout.is_set():
+                    self.session.idle_timeout.clear()
+                    idle_checked = True
+                    answer = entity.idle_response(
+                        self.mind, self.history, self.prayer_text,
+                        self.language, self.manner,
+                    )
+                    if self.session.end.is_set():
+                        return
+                    if answer:
+                        print(f"\n  The Entity: {answer}\n")
+                        self.utter(answer, self.session.abort, self.session.end,
+                                   after=self.wordless)
+                        self.wordless = None
+                        abide(self.session)
+                    else:
+                        print("  [The Entity lets the silence stand.]\n")
+                    continue
                 return
             question, cut = heard
+            if rehearsal and self.session.begin.is_set() and not question:
+                return
             if not question:
                 print("  (nothing could be understood)\n")
+                if not rehearsal:
+                    idle_checked = False
                 continue
             print(f"  The seeker: {question}{'…  [cut in]' if cut else ''}")
-            print("  [The Entity speaks...]")
-            self.said.append(question)
-            answer = self.answer(question, foreknown=cut)
-            print(f"\n  The Entity: {answer}\n")
+            if rehearsal:
+                print("  [The practice voice answers...]")
+                self.rehearsal_said.append(question)
+                answer = entity.rehearsal_answer(
+                    self.mind, self.rehearsal_history, question, self.language
+                )
+                print(f"\n  The practice voice: {answer}\n")
+            else:
+                print("  [The Entity speaks...]")
+                idle_checked = False
+                self.said.append(question)
+                answer = self.answer(question, foreknown=cut)
+                print(f"\n  The Entity: {answer}\n")
             # A double press cuts the answer short
             self.utter(answer, self.session.abort, self.session.end, after=self.wordless)
             self.wordless = None
             abide(self.session)
+            if rehearsal and self.session.begin.is_set():
+                return
 
-    def hear_question(self) -> tuple[str, bool] | None:
+    def hear_question(
+        self, rehearsal: bool = False, idle_timeout: float | None = None
+    ) -> tuple[str, bool] | None:
         """
-        One question, and whether the Entity cut in on it; None if the seeker took
-        leave instead. Now and then the Entity does not wait for the end: once
-        enough has been said, it answers what the seeker was about to ask.
+        One utterance and whether the Entity cut in; None if the seeker left,
+        rehearsal ended or the idle timeout elapsed.
         """
-        live = listen.Listener(self.eleven, self.language, context=" ".join(self.said))
+        said = self.rehearsal_said if rehearsal else self.said
+        live = listen.Listener(self.eleven, self.language, context=" ".join(said))
         foreknowing = random.random() < FOREKNOW_CHANCE
         enough = random.randint(*FOREKNOW_AT[self.language in CHARACTER_COUNTED])
         cut = False
@@ -427,6 +507,7 @@ class Ritual:
             on_start=self.show_wordless,
             hear=live.send,
             cut_in=cut_in if foreknowing else None,
+            idle_timeout=idle_timeout,
         )
         if ended or self.session.abort.is_set():
             live.close()
@@ -522,6 +603,9 @@ def keep_watch(session: Session, ritual: threading.Thread) -> None:
                 # A double press, not a single one: too easily given by chance
                 # halfway through a minute of reading
                 session.tap.set()
+            elif session.stage == REHEARSAL:
+                print("\n  [The seeker is ready to begin the dialogue alone.]\n")
+                session.begin.set()
             elif session.stage == DIALOGUE:
                 print("\n  [The seeker takes leave — the Entity will bid farewell.]\n")
                 session.end.set()
@@ -536,15 +620,30 @@ def keep_watch(session: Session, ritual: threading.Thread) -> None:
                 print("\n  [The attendant ends it — the Entity leaves of its own accord.]\n")
                 session.ending = "attendant"
                 session.end.set()
-            elif session.stage in (PRAYER, ARRIVAL):
+            elif session.stage in (PRAYER, ARRIVAL, REHEARSAL):
                 print("\n  [The attendant ends it before the Entity has come.]\n")
                 session.ending = "attendant"
                 session.abort.set()
                 ritual.join()
                 play(toll(choose_bell()))
                 break
-        elif key == "o" and session.stage == PRAYER:
-            print("\n  [The prayer ends with a double press ('e').]\n")
+        elif key == "o":
+            if session.stage == PRAYER:
+                print("\n  [The prayer ends with a double press ('e').]\n")
+            elif session.stage in (REHEARSAL, DIALOGUE):
+                if session.speaking.is_set():
+                    session.speaking.clear()
+                    session.speech_stop.set()
+                    print("  [The seeker stops speaking.]\n")
+                elif session.speech_ready.is_set() and not (
+                    session.stage == REHEARSAL and session.begin.is_set()
+                ):
+                    session.speech_stop.clear()
+                    session.speaking.set()
+                    session.speech_start.set()
+                    print("  [The seeker begins speaking.]\n")
+                else:
+                    print("  [The voice is speaking; wait for it to listen again.]\n")
 
 
 def stop(signum: int, _frame) -> None:

@@ -265,8 +265,16 @@ IMPATIENCE = (
 # do not advise) would govern every answer after it.
 GREETED = "(The seeker has prayed, and you greeted them.)"
 
+# The model privately decides whether to speak after a long pause.
+IDLE_DECISION = """A seeker has been quiet after your last answer. Read the conversation so far and decide whether an unprompted continuation would feel natural and useful, rather than intrusive or repetitive. Reply with exactly SPEAK if one brief thought would deepen or gently continue this conversation. Otherwise reply with exactly QUIET. Do not explain."""
+
+IDLE_REQUEST = (
+    "Continue the conversation with one brief, unprompted thought that follows naturally "
+    "from what the seeker has told you. Do not ask a question or mention the silence."
+)
+
 # What is asked of the Entity and never said by the seeker: the limit is not sought in it.
-REQUESTS = (GREETING_REQUEST, GREETED, FAREWELL_REQUEST, DEPARTURE_REQUEST)
+REQUESTS = (GREETING_REQUEST, GREETED, FAREWELL_REQUEST, DEPARTURE_REQUEST, IDLE_REQUEST)
 
 # Added to every answer after the greeting.
 ASK_NO_MORE = (

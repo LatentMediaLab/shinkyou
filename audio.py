@@ -29,14 +29,6 @@ PRAYER_SAMPLE_RATE = 44100
 # All that sounds — the borrowed voice and the bells — sounds at this rate.
 PLAYBACK_RATE = 24000
 
-# The silence and the speech: the room's own murmur is learned first, then speech
-# is awaited, then heard until the seeker has paused long enough.
-VAD_CAL_CHUNKS = 20     # ~1 s of the room, to learn its murmur
-VAD_MULTIPLIER = 2      # speech is this much louder than the murmur
-VAD_ONSET_CHUNKS = 2    # loud chunks in a row before speech is believed
-VAD_SILENCE_SECS = 1.5  # the pause that ends a question
-VAD_PREROLL_CHUNKS = 6  # ~0.3 s kept from before, so a soft first syllable is not lost
-
 # A press right after a recording begins is the press that began it, and ends nothing.
 START_GRACE_SECS = 0.6
 
@@ -131,54 +123,6 @@ def receive_prayer(
     return tapped
 
 
-class SpeechGate:
-    """
-    The silence and the speech of one question: the room's murmur is learned
-    first, then speech is awaited, then heard until the seeker pauses long enough.
-    """
-
-    def __init__(self) -> None:
-        self.murmur: list[float] = []
-        self.threshold = 0.001
-        self.preroll: list[np.ndarray] = []
-        self.onset = 0
-        self.silence = 0
-        self.speaking = False
-
-    def learning(self, rms: float) -> bool:
-        # True while the room's murmur is still being learned.
-        if len(self.murmur) >= VAD_CAL_CHUNKS:
-            return False
-        self.murmur.append(rms)
-        if len(self.murmur) == VAD_CAL_CHUNKS:
-            self.threshold = max(float(np.mean(self.murmur)) * VAD_MULTIPLIER, 0.001)
-        return True
-
-    def opens(self, chunk: np.ndarray, rms: float) -> list[np.ndarray]:
-        # The chunks to keep once speech begins (the soft breath before it too),
-        # or nothing while the room is still silent.
-        self.preroll = (self.preroll + [chunk])[-VAD_PREROLL_CHUNKS:]
-        self.onset = self.onset + 1 if rms > self.threshold else 0
-        self.speaking = self.onset >= VAD_ONSET_CHUNKS
-        return self.preroll if self.speaking else []
-
-    def closes(self, rms: float) -> bool:
-        # True once the seeker has paused long enough.
-        self.silence = 0 if rms > self.threshold else self.silence + 1
-        return self.silence >= int(VAD_SILENCE_SECS / 0.05)
-
-    def hear(self, chunk: np.ndarray) -> tuple[str, list[np.ndarray]]:
-        # What this chunk was ("learning", "silent", "began", "speaking" or
-        # "ended"), and the chunks it gives to keep.
-        rms = float(np.sqrt(np.mean(chunk ** 2)))
-        if self.learning(rms):
-            return "learning", []
-        if not self.speaking:
-            kept = self.opens(chunk, rms)
-            return ("began", kept) if kept else ("silent", [])
-        return ("ended" if self.closes(rms) else "speaking"), [chunk]
-
-
 def _next_chunk(q: queue.Queue) -> np.ndarray | None:
     try:
         return q.get(timeout=0.1)
@@ -197,50 +141,73 @@ def receive_question(
     on_end: Callable[[], None] = _nothing,
     hear: Callable[[bytes], None] | None = None,
     cut_in: Callable[[], bool] | None = None,
+    idle_timeout: float | None = None,
 ) -> bool:
     """
-    One question, found by the silence around it (SpeechGate), and written to
-    filename. True if the seeker ended the ritual instead (a double press),
-    waiting or mid-question.
-
-    It is heard until the seeker pauses, or until cut_in() says the Entity will not
-    wait for the rest. on_start and on_end are called as speech begins and as it is
-    taken; hear is offered every chunk, for the living ear.
+    One utterance, started and stopped by single presses, written to filename.
+    True means a double press ended the dialogue/rehearsal or the idle timeout
+    elapsed; idle_timeout is measured only while waiting for the next utterance.
+    The Entity may cut in based on the live transcript.
     """
     q: queue.Queue = queue.Queue()
     chunks: list[np.ndarray] = []
-    gate = SpeechGate()
-
-    def take(kept: list[np.ndarray]) -> None:
-        chunks.extend(kept)
-        if hear is not None:
-            for chunk in kept:
-                hear(to_pcm16(chunk))
-
-    print("  [The Entity listens...]")
+    started = False
+    deadline = time.monotonic() + idle_timeout if idle_timeout is not None else None
+    print("  [The microphone is ready; press once to speak.]")
     with sd.InputStream(samplerate=SAMPLE_RATE, device=SPEECH_INPUT, channels=1,
                         dtype="float32", blocksize=int(SAMPLE_RATE * 0.05),
                         callback=lambda indata, *_: q.put(indata.copy())):
-        while not (session.end.is_set() or session.abort.is_set()):
-            chunk = _next_chunk(q)
-            if chunk is None:
-                continue
-            event, kept = gate.hear(chunk)
-            if event == "began":
-                print("  [The seeker speaks...]")
-                on_start()
-            take(kept)
-            if event == "ended":
-                break
-            if event == "speaking" and cut_in is not None and cut_in():
-                print("  [The Entity does not wait for the rest.]")
-                break
-        else:
-            return session.end.is_set()
+        session.speech_ready.set()
+        try:
+            while True:
+                if session.end.is_set() or session.abort.is_set() or session.begin.is_set():
+                    return session.end.is_set() or session.begin.is_set()
+                if session.speech_stop.is_set():
+                    break
+                if not session.speaking.is_set():
+                    if session.speech_start.wait(0.05):
+                        session.speech_start.clear()
+                        if not session.speaking.is_set():
+                            continue
+                        session.speech_ready.clear()
+                        deadline = None
+                        started = True
+                        on_start()
+                    elif deadline is not None and time.monotonic() >= deadline:
+                        session.idle_timeout.set()
+                        return True
+                    else:
+                        _next_chunk(q)
+                    continue
 
-    on_end()
-    sf.write(filename, np.concatenate(chunks, axis=0), SAMPLE_RATE, subtype="PCM_16")
-    return False
+                deadline = None
+                chunk = _next_chunk(q)
+                if chunk is None:
+                    continue
+                chunks.append(chunk)
+                if hear is not None:
+                    hear(to_pcm16(chunk))
+                if cut_in is not None and cut_in():
+                    print("  [The Entity answers before the seeker finishes.]")
+                    session.speaking.clear()
+                    break
+
+            if session.abort.is_set():
+                return False
+            if session.end.is_set() or session.begin.is_set():
+                return True
+            if started:
+                on_end()
+            audio = np.concatenate(chunks, axis=0) if chunks else np.zeros(
+                int(SAMPLE_RATE * 0.05), dtype="float32"
+            )
+            sf.write(filename, audio, SAMPLE_RATE, subtype="PCM_16")
+            return False
+        finally:
+            session.speech_ready.clear()
+            session.speech_start.clear()
+            session.speaking.clear()
+            session.speech_stop.clear()
 
 
 # ── Sounding ──────────────────────────────────────────────────────────────────

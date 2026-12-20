@@ -22,6 +22,8 @@ MODEL_ID = "eleven_flash_v2_5"
 OUTPUT_FORMAT = f"pcm_{PLAYBACK_RATE}"
 # Every voice this work borrows bears this name, so none can be left behind.
 CLONE_NAME = "divineMedium_entity"
+# A stock voice used only for the button rehearsal, before the Entity appears.
+REHEARSAL_VOICE_ID = os.getenv("REHEARSAL_VOICE_ID", "MwQXU20wCONBtEfjFukj")
 
 # Steady and clear; the reverse reverb at playback is its only adornment.
 VOICE_SETTINGS = VoiceSettings(
