@@ -59,7 +59,7 @@ class Setting:
 
 
 NORMAL = Setting(FONT_SIZES, LINE_SPACING, COLUMN_SPACING)
-# The covenant and the prayer are set close, and smaller if they must
+# The invocation and the prayer are set close, and smaller if they must
 # be. Only screens shown with dense=True; never the Entity's words.
 DENSE = Setting(list(range(34, 17, -1)), line_spacing=1.22, column_spacing=1.2)
 
@@ -218,7 +218,7 @@ def wrap(text: str, f: ImageFont.FreeTypeFont, max_width: int) -> list[str]:
 
 
 # ── Phrases ───────────────────────────────────────────────────────────────────
-# Words written with BREAK in them (the covenant, the prayer) are parted only where
+# Words written with BREAK in them (the invocation, the prayer) are parted only where
 # it stands, never within a word or a phrase. Any other words are filled line by line,
 # as wrap() and wrap_vertical() do.
 BREAK = "\u200b"
