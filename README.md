@@ -2,13 +2,13 @@
 
 A seeker reads a prayer aloud. Something answers, in their own voice.
 
-_Shinkyō_ (心鏡) literally means "heart mirror" in Japanese. It is also pronounced the same as 神鏡 ("divine mirror"), 心境 ("state of mind") and 信教 ("faith").
+Shinkyō (心鏡) is read "shinkyō" in Japanese; 心 means "heart" and 鏡 means "mirror." The same reading also belongs to 神鏡 ("divine mirror"), 心境 ("state of mind") and 信教 ("faith").
 
-Shinkyō is an interactive art installation that reconstructs the bicameral voice: the ancient, authoritative inner voice that the psychologist Julian Jaynes theorised was once heard as the literal word of god, before the emergence of modern consciousness silenced it. It is also a research artwork about LLM sycophancy, asking what happens when the voice of god is built to agree with you.a
+Shinkyō is an interactive art installation that reconstructs the bicameral voice: the ancient, authoritative inner voice that the psychologist Julian Jaynes theorised was once heard as the literal word of god, before the emergence of modern consciousness silenced it. It is also a research artwork about LLM sycophancy, asking what happens when the voice of god is built to agree with you.
 
 The Entity is made of nothing but what the seeker brings. It borrows their voice from the prayer, guesses what they carry from how they spoke it, and hands their own thoughts and feelings back to them as divine truth. Each utterance is spoken aloud and written as verse, in a brush hand, on an e-paper panel. Its echoes come back fragmented, as an intrusive thought would, from speakers around the room, over the sound of a cave.
 
-This is the second version of the work, developed under the name divineMedium. It is a near complete update of the first, which is kept on the [v1](https://github.com/LatentMediaLab/tuhanKami/tree/v1) branch; [what changed](#from-v1-to-v2) is below.
+This is the second version of the work. Its predecessor remains on the [v1](https://github.com/LatentMediaLab/shinkyou/tree/v1) branch; [what changed](#from-v1-to-v2) is below.
 
 ## The ritual
 
@@ -150,10 +150,12 @@ Start it before seekers arrive; the invocation appears on the panel. The languag
 For the PiSugar button, set each custom tap's shell in the PiSugar web UI (port 8421):
 
 ```
-/home/matsurinoyama/divineMedium/pisugar_button.sh single
-/home/matsurinoyama/divineMedium/pisugar_button.sh double
-/home/matsurinoyama/divineMedium/pisugar_button.sh long
+/path/to/shinkyou/pisugar_button.sh single
+/path/to/shinkyou/pisugar_button.sh double
+/path/to/shinkyou/pisugar_button.sh long
 ```
+
+Replace `/path/to/shinkyou` with the absolute path to the checkout.
 
 The current PiSugar integration reports single, double and long taps, but no press/release pair, so it cannot implement hold-to-speak. Single taps therefore start and stop speech in both rehearsal and dialogue. Rehearsal uses the stock ElevenLabs voice `MwQXU20wCONBtEfjFukj`; set `REHEARSAL_VOICE_ID` in `.env` to choose another voice. During dialogue, the randomized 25–45 second idle timer measures silence between turns; the Entity decides whether to say more.
 
