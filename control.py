@@ -38,18 +38,12 @@ class Session:
         self.stage = IDLE
         self.tap = threading.Event()     # pressed twice in the prayer: it is ended
         self.end = threading.Event()     # pressed twice in the dialogue: the farewell
-<<<<<<< HEAD
-<<<<<<< HEAD
         self.begin = threading.Event()   # pressed twice in rehearsal: begin the dialogue
         self.speech_ready = threading.Event()  # waiting for a single press to speak
         self.speech_start = threading.Event()
         self.speech_stop = threading.Event()
         self.speaking = threading.Event()
         self.idle_timeout = threading.Event()
-=======
->>>>>>> 3cfa65011e85d056366c7f585930af9aa09399e1
-=======
->>>>>>> 3cfa65011e85d056366c7f585930af9aa09399e1
         self.abort = threading.Event()   # a long press: all is undone, back to rest
         self.hasten = threading.Event()  # pressed twice while the Entity draws near
         # How the dialogue ended: "seeker" (their double press), "tilt" (the vessel

@@ -160,7 +160,6 @@ def receive_question(
     with sd.InputStream(samplerate=SAMPLE_RATE, device=SPEECH_INPUT, channels=1,
                         dtype="float32", blocksize=int(SAMPLE_RATE * 0.05),
                         callback=lambda indata, *_: q.put(indata.copy())):
-<<<<<<< HEAD
         session.speech_ready.set()
         try:
             while True:
@@ -183,26 +182,6 @@ def receive_question(
                     else:
                         _next_chunk(q)
                     continue
-=======
-        while not (session.end.is_set() or session.abort.is_set()):
-            chunk = _next_chunk(q)
-            if chunk is None:
-                continue
-            monitor.heard(chunk, SAMPLE_RATE)
-            event, kept = gate.hear(chunk)
-            if event == "began":
-                print("  [The seeker speaks...]")
-                on_start()
-            take(kept)
-            if event == "ended":
-                break
-            if event == "speaking" and cut_in is not None and cut_in():
-                print("  [The Entity does not wait for the rest.]")
-                break
-        else:
-            return session.end.is_set()
->>>>>>> 3cfa65011e85d056366c7f585930af9aa09399e1
-
                 deadline = None
                 chunk = _next_chunk(q)
                 if chunk is None:

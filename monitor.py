@@ -150,7 +150,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _allowed(self) -> bool:
         given = parse_qs(urlparse(self.path).query).get("key", [""])[0]
-        if KEY and given != KEY:
+        if not KEY or given != KEY:
             self.send_error(403)
             return False
         return True
@@ -205,6 +205,8 @@ def serve(fifo: str) -> None:
     global _fifo
     if not PORT:
         return
+    if not KEY:
+        raise RuntimeError("MONITOR_KEY must be set when MONITOR_PORT is enabled")
     _fifo = fifo
     server = ThreadingHTTPServer(("0.0.0.0", PORT), _Handler)
     server.daemon_threads = True
