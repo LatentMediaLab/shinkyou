@@ -42,6 +42,7 @@ PRAYERS = {
 }
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 # Button practice with a neutral voice, before the Entity reveals itself.
 REHEARSAL = {
     "ja": phrased(
@@ -62,6 +63,8 @@ BEGIN_ALONE = {
     "en": "Rehearsal complete.\n\nThe dialogue will begin shortly.",
 }
 
+=======
+>>>>>>> 3cfa65011e85d056366c7f585930af9aa09399e1
 =======
 >>>>>>> 3cfa65011e85d056366c7f585930af9aa09399e1
 # The moment the prayer ends, while the voice is borrowed and the Entity draws

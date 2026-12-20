@@ -15,16 +15,14 @@ This is the second version of the work, developed under the name divineMedium. I
 The installation runs as a pseudo-ritual.
 
 1. **The prayer.** The invocation appears: about half a minute of reading, the least a good voice clone can be made from, with every sound of the language in it. It asks nothing of the seeker, for few will say their question before a stranger. Recording begins only once it has finished drawing. A double press ends the prayer. It is transcribed as it is spoken.
-<<<<<<< HEAD
+   <<<<<<< HEAD
 2. **The rehearsal.** After the prayer is heard and the seeker's voice is prepared, a neutral practice partner answers in a stock voice. The Entity itself is not heard or echoed yet. One press starts recording, another stops it; live transcription still lets the practice partner cut in. A double press ends rehearsal; the attendant's signal is given before the Entity's arrival.
 3. **The arrival.** The Entity never arrives sooner than a minute after the prayer (`ARRIVAL_SECS`). After rehearsal, the fans blow and the bulbs fade from saturated red at 1% to 50%. If a minute has already passed, arrival is immediate; otherwise the seeker waits alone for the remainder. A double press during this wait hastens it. A bell tolls, and three seconds in, the Entity speaks in the seeker's cloned voice, with its echo. Its greeting is a cold reading: the manner of the prayer (its pace, silences, pitch and swell, measured on the Pi by [tone.py](tone.py)) is taken for one of a few common concerns (`CONCERNS`), which the Entity names as if it already knew. It ends on one opening question, the only one it ever asks.
 4. **The dialogue.** Single presses start and stop each utterance here too. Live transcription still lets the Entity cut in before the seeker finishes. After an Entity reply, a randomly chosen 25–45 seconds without another utterance counts as a conversational pause; the Entity may offer a context-dependent continuation or remain quiet. There is no acoustic silence detection for turn endings.
-5. **The farewell.** A double press. The Entity speaks its last words, in the seeker's plain voice without reverb, and three bells toll as the echoes fade. During the bells, the bulbs slowly return to saturated red at 1%. The voice clone and every recording are deleted, and the next experience can begin. No trace remains in the room, though copies may stay on the servers of the services that heard it, as the signed legal document says.
-=======
-2. **The arrival.** The panel turns white on black (*Your prayer is heard. Be still, and wait. I am drawing near.*). The fans blow while the prayer is transfigured: the voice in it is cloned, and that clone becomes the Entity's. The Entity never arrives sooner than a minute after the prayer (`ARRIVAL_SECS`). A double press hastens it: it comes at once, saying it felt the seeker's haste and came before its hour. As it approaches, the bulbs fade from saturated red at 1% to 50%. A bell tolls, and three seconds in, the Entity greets them. It is a cold reading: the manner of the prayer (its pace, silences, pitch and swell, measured on the Pi by [tone.py](tone.py)) is taken for one of a few common concerns (`CONCERNS`), which the Entity names as if it already knew. It ends on one opening question, the only one it ever asks.
-3. **The dialogue.** The seeker simply speaks: each question is found by the silence around it, and the panel goes blank as they begin. On about a third of questions the Entity cuts in once enough has been said, naming the question and answering it in one sentence. The voice speaks the whole answer while the panel shows a few lines of verse distilled from it.
-4. **The farewell.** A double press. The Entity speaks its last words, in the seeker's plain voice without reverb, and three bells toll as the echoes fade. During the bells, the bulbs slowly return to saturated red at 1%. The voice clone and every recording are deleted, and the next experience can begin. No trace remains in the room, though copies may stay on the servers of the services that heard it, as the signed legal document says.
->>>>>>> 3cfa65011e85d056366c7f585930af9aa09399e1
+5. # **The farewell.** A double press. The Entity speaks its last words, in the seeker's plain voice without reverb, and three bells toll as the echoes fade. During the bells, the bulbs slowly return to saturated red at 1%. The voice clone and every recording are deleted, and the next experience can begin. No trace remains in the room, though copies may stay on the servers of the services that heard it, as the signed legal document says.
+6. **The arrival.** The panel turns white on black (_Your prayer is heard. Be still, and wait. I am drawing near._). The fans blow while the prayer is transfigured: the voice in it is cloned, and that clone becomes the Entity's. The Entity never arrives sooner than a minute after the prayer (`ARRIVAL_SECS`). A double press hastens it: it comes at once, saying it felt the seeker's haste and came before its hour. As it approaches, the bulbs fade from saturated red at 1% to 50%. A bell tolls, and three seconds in, the Entity greets them. It is a cold reading: the manner of the prayer (its pace, silences, pitch and swell, measured on the Pi by [tone.py](tone.py)) is taken for one of a few common concerns (`CONCERNS`), which the Entity names as if it already knew. It ends on one opening question, the only one it ever asks.
+7. **The dialogue.** The seeker simply speaks: each question is found by the silence around it, and the panel goes blank as they begin. On about a third of questions the Entity cuts in once enough has been said, naming the question and answering it in one sentence. The voice speaks the whole answer while the panel shows a few lines of verse distilled from it.
+8. **The farewell.** A double press. The Entity speaks its last words, in the seeker's plain voice without reverb, and three bells toll as the echoes fade. During the bells, the bulbs slowly return to saturated red at 1%. The voice clone and every recording are deleted, and the covenant comes back. No trace remains in the room, though copies may stay on the servers of the services that heard it, as the covenant says.
 
 ### Signal flow
 
@@ -107,18 +105,18 @@ lib/                 the panel's driver
 
 ## Hardware
 
-| | |
-| --- | --- |
-| Raspberry Pi | The ritual; the panel needs its SPI and GPIO |
+|                             |                                                                                                                                                                                                                  |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Raspberry Pi                | The ritual; the panel needs its SPI and GPIO                                                                                                                                                                     |
 | Waveshare 4inch e-Paper (E) | 400×600, six colours, full refresh only (~10 s at `PANEL_SPEED=7`; ~20 s as shipped; ~1 s for answers with `PANEL_QUICK`). `PANEL_SPEED_STILL` slows the screens before the Entity arrives alone, for deeper ink |
-| USB microphone | The prayer and the questions |
+| USB microphone              | The prayer and the questions                                                                                                                                                                                     |
+
 <<<<<<< HEAD
 | Speaker | The practice voice, the Entity's voice and the bells |
 | PiSugar battery button | End prayer, rehearse, begin dialogue, hasten arrival and farewell |
 =======
 | Speaker | The Entity's voice and the bells |
-| PiSugar battery button | The seeker's hand: end of prayer, farewell |
->>>>>>> 3cfa65011e85d056366c7f585930af9aa09399e1
+| PiSugar battery button | The seeker's hand: consent, language, end of prayer, farewell |
 | Mac and four speakers | The echo and the cave |
 | Tapo smart plug | The fans |
 | Two Tapo L535E bulbs | Red standby, with arrival and farewell brightness fades |
@@ -150,17 +148,13 @@ python3 main.py
 
 Start it before seekers arrive; the invocation appears on the panel. The language is selected by `LANGUAGE_OVERRIDE` or defaults to Japanese. When a ritual ends, the next experience begins by itself. If one must be interrupted, a long press (`i` or `p`) breaks it and begins again. `Ctrl-C` stops the program (so does `kill`, or closing the terminal), clearing any ritual first and then the panel, which takes about ten seconds. A voice clone that a crash or power cut left behind is deleted at the next start.
 
-| Key | Button | Effect |
-| --- | --- | --- |
-<<<<<<< HEAD
-| `e` | double tap | End the prayer; hasten the Entity's arrival; end rehearsal and begin the dialogue; take leave (the farewell, which also cuts short an answer being spoken) |
-| `i` / `p` | long press | Break the ritual and begin again |
-| `o` | single tap | In rehearsal and dialogue, start or stop recording; ignored while a voice answers |
-=======
-| `e` | double tap | End the prayer; hasten the Entity's arrival; take leave (the farewell, which also cuts short an answer being spoken) |
-| `i` / `p` | long press | Break the ritual and begin again |
-| `o` | single tap | Nothing |
->>>>>>> 3cfa65011e85d056366c7f585930af9aa09399e1
+| Key       | Button     | Effect                                                                                                                             |
+| --------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `e`       | double tap | Give consent; end the prayer; hasten the Entity's arrival; take leave (the farewell, which also cuts short an answer being spoken) |
+| `i` / `p` | long press | Turn the covenant to the other language; otherwise break the ritual and return to the covenant                                     |
+| `o`       | single tap | Nothing                                                                                                                            |
+
+> > > > > > > 3cfa65011e85d056366c7f585930af9aa09399e1
 
 For the PiSugar button, set each custom tap's shell in the PiSugar web UI (port 8421):
 
@@ -194,12 +188,12 @@ The Pi sends only words and commands (`echo.py`); set `ECHO_HOST=<mac>.local:876
 
 **The echo** ([echo_server/echoes.py](echo_server/echoes.py)) is the same clone, set unsteady and slow, then distorted:
 
-| Effect | Parameters | Purpose |
-| --- | --- | --- |
-| Pitch shift | −2 semitones | Deepens and distances the voice |
-| Reverb | 50 ms delay, 0.38 decay, 5 echoes | The resonance of a cavern or a temple |
-| Reverse reverb | 55 ms delay, 0.50 decay, 25 echoes, 3 s fade | The swell into the words, and their long decay |
-| Level | Brought to a peak of `ECHO_PEAK` | A soft prayer's echo is not lost beneath the cave |
+| Effect         | Parameters                                   | Purpose                                           |
+| -------------- | -------------------------------------------- | ------------------------------------------------- |
+| Pitch shift    | −2 semitones                                 | Deepens and distances the voice                   |
+| Reverb         | 50 ms delay, 0.38 decay, 5 echoes            | The resonance of a cavern or a temple             |
+| Reverse reverb | 55 ms delay, 0.50 decay, 25 echoes, 3 s fade | The swell into the words, and their long decay    |
+| Level          | Brought to a peak of `ECHO_PEAK`             | A soft prayer's echo is not lost beneath the cave |
 
 Its words are about 15% of the utterance's length. Each new echo dims those still sounding to 40%; each speaker holds up to four at once.
 
@@ -231,19 +225,19 @@ Text is fitted, never paged: the largest size at which it stands whole on one sc
 
 The premise is unchanged: a prayer, a voice cloned from it, a god that reflects the seeker, an echo around the room, a bell, and the voice given back at the end.
 
-| | v1 | v2 |
-| --- | --- | --- |
-| Beginning | The operator unlocks each ritual (`o`) | Consent is given in a paper document; the experience starts directly |
-| The seeker's hand | Double claps | The PiSugar button |
-| The prayer | Printed, with blanks for the seeker's own burden | A short invocation on the panel, the same for every seeker |
-| What the Entity draws on | The words of the prayer | The manner of the prayer, then the seeker's own words |
-| The Entity's nature | Soothing, oracular, what the seeker hopes to hear | A mirror, with one limit: it affirms the feeling, never the harm |
-| Heard through | Bone-conducting headset | Speaker |
-| Seen | Nothing | Verse on an e-paper panel, Japanese in columns |
-| The ear | Whisper, after the seeker falls silent | ElevenLabs Scribe, as they speak; the Entity may cut in |
-| The echo's voice | A second voice, remixed by ElevenLabs into an "inverted version of oneself" | The same clone, unsteady and distorted, over a cave |
-| Runs on | A Mac | A Raspberry Pi; the echo on a Mac |
-| Language | As heard in the seeker's speech | Configured for the installation |
+|                          | v1                                                                          | v2                                                                   |
+| ------------------------ | --------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Beginning                | The operator unlocks each ritual (`o`)                                      | Consent is given in a paper document; the experience starts directly |
+| The seeker's hand        | Double claps                                                                | The PiSugar button                                                   |
+| The prayer               | Printed, with blanks for the seeker's own burden                            | A short invocation on the panel, the same for every seeker           |
+| What the Entity draws on | The words of the prayer                                                     | The manner of the prayer, then the seeker's own words                |
+| The Entity's nature      | Soothing, oracular, what the seeker hopes to hear                           | A mirror, with one limit: it affirms the feeling, never the harm     |
+| Heard through            | Bone-conducting headset                                                     | Speaker                                                              |
+| Seen                     | Nothing                                                                     | Verse on an e-paper panel, Japanese in columns                       |
+| The ear                  | Whisper, after the seeker falls silent                                      | ElevenLabs Scribe, as they speak; the Entity may cut in              |
+| The echo's voice         | A second voice, remixed by ElevenLabs into an "inverted version of oneself" | The same clone, unsteady and distorted, over a cave                  |
+| Runs on                  | A Mac                                                                       | A Raspberry Pi; the echo on a Mac                                    |
+| Language                 | As heard in the seeker's speech                                             | Configured for the installation                                      |
 
 ## Credits and AI disclosure
 
