@@ -1,10 +1,10 @@
-# Tuhan Kami
+# Shinkyō
 
 A seeker reads a prayer aloud. Something answers, in their own voice.
 
-_Tuhan_ is "God" in Malay; _Kami_ (神) is "God" in Japanese. Together, as a Malay phrase, _Tuhan Kami_ means "Our God."
+_Shinkyō_ (心鏡) literally means "heart mirror" in Japanese. It is also pronounced the same as 神鏡 ("divine mirror"), 心境 ("state of mind") and 信教 ("faith").
 
-Tuhan Kami is an interactive art installation that reconstructs the bicameral voice: the ancient, authoritative inner voice that psychologist Julian Jaynes theorised was once heard by all humans as the literal word of god, before the emergence of modern consciousness silenced it. It is also a research artwork about LLM sycophancy.
+Shinkyō is an interactive art installation that reconstructs the bicameral voice: the ancient, authoritative inner voice that the psychologist Julian Jaynes theorised was once heard as the literal word of god, before the emergence of modern consciousness silenced it. It is also a research artwork about LLM sycophancy, asking what happens when the voice of god is built to agree with you.a
 
 The Entity is made of nothing but what the seeker brings. It borrows their voice from the prayer, guesses what they carry from how they spoke it, and hands their own thoughts and feelings back to them as divine truth. Each utterance is spoken aloud and written as verse, in a brush hand, on an e-paper panel. Its echoes come back fragmented, as an intrusive thought would, from speakers around the room, over the sound of a cave.
 
@@ -101,16 +101,16 @@ lib/                 the panel's driver
 
 ## Hardware
 
-| Device | Role |
-| --- | --- |
-| Raspberry Pi | The ritual; the panel needs its SPI and GPIO |
+| Device                      | Role                                                                                                                                                                                                             |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Raspberry Pi                | The ritual; the panel needs its SPI and GPIO                                                                                                                                                                     |
 | Waveshare 4inch e-Paper (E) | 400×600, six colours, full refresh only (~10 s at `PANEL_SPEED=7`; ~20 s as shipped; ~1 s for answers with `PANEL_QUICK`). `PANEL_SPEED_STILL` slows the screens before the Entity arrives alone, for deeper ink |
-| USB microphone | The prayer and the questions |
-| Speaker | The practice voice, the Entity's voice and the bells |
-| PiSugar battery button | End prayer, rehearse, begin dialogue, hasten arrival and farewell |
-| Mac and four speakers | The echo and the cave |
-| Tapo smart plug | The fans |
-| Two Tapo L535E bulbs | Red standby, with arrival and farewell brightness fades |
+| USB microphone              | The prayer and the questions                                                                                                                                                                                     |
+| Speaker                     | The practice voice, the Entity's voice and the bells                                                                                                                                                             |
+| PiSugar battery button      | End prayer, rehearse, begin dialogue, hasten arrival and farewell                                                                                                                                                |
+| Mac and four speakers       | The echo and the cave                                                                                                                                                                                            |
+| Tapo smart plug             | The fans                                                                                                                                                                                                         |
+| Two Tapo L535E bulbs        | Red standby, with arrival and farewell brightness fades                                                                                                                                                          |
 
 With `PANEL_QUICK=350` the Entity's answers appear in about a second, in black and yellow, each with the colours of the last turned: the repaint is cut short, as [FreeInk](https://github.com/serialx/freeink-sdk) does. A repaint cut short leaves charge on the panel, so after three in a row the next is painted whole. Its effect over months is not known.
 
@@ -141,11 +141,11 @@ python3 main.py
 
 Start it before seekers arrive; the invocation appears on the panel. The language is selected by `LANGUAGE_OVERRIDE` or defaults to Japanese. When a ritual ends, the next experience begins by itself. If one must be interrupted, a long press (`i` or `p`) breaks it and begins again. `Ctrl-C` stops the program (so does `kill`, or closing the terminal), clearing any ritual first and then the panel, which takes about ten seconds. A voice clone that a crash or power cut left behind is deleted at the next start.
 
-| Key | Button | Effect |
-| --- | --- | --- |
-| `e` | double tap | End the prayer; hasten the Entity's arrival; end rehearsal and begin the dialogue; take leave (the farewell, which also cuts short an answer being spoken) |
-| `i` / `p` | long press | Break the ritual and begin again |
-| `o` | single tap | In rehearsal and dialogue, start or stop recording; ignored while a voice answers |
+| Key       | Button     | Effect                                                                                                                                                     |
+| --------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `e`       | double tap | End the prayer; hasten the Entity's arrival; end rehearsal and begin the dialogue; take leave (the farewell, which also cuts short an answer being spoken) |
+| `i` / `p` | long press | Break the ritual and begin again                                                                                                                           |
+| `o`       | single tap | In rehearsal and dialogue, start or stop recording; ignored while a voice answers                                                                          |
 
 For the PiSugar button, set each custom tap's shell in the PiSugar web UI (port 8421):
 
