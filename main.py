@@ -39,6 +39,7 @@ from audio import (
     NO_BED,
     PLAYBACK_RATE,
     PRAYER_SAMPLE_RATE,
+    SOUND_GAIN,
     choose_bell,
     compress_for_ivc,
     is_silent,
@@ -103,7 +104,7 @@ LISTENING_STYLE = (TEXT_COLOR, WHITE)   # blank while the seeker speaks
 GREETING_STYLE = (RED, BACKGROUND)
 ANSWER_STYLE = (TEXT_COLOR, BACKGROUND)
 FAREWELL_STYLE = (GOLD, BLACK)
-CLONED_VOICE_GAIN = 2.0
+CLONED_VOICE_GAIN = SOUND_GAIN
 
 configured_language = os.getenv("LANGUAGE_OVERRIDE")
 DEFAULT_LANGUAGE = (

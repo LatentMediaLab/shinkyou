@@ -31,6 +31,7 @@ SAMPLE_RATE = 16000
 PRAYER_SAMPLE_RATE = 44100
 # All that sounds — the borrowed voice and the bells — sounds at this rate.
 PLAYBACK_RATE = 24000
+SOUND_GAIN = 3.0
 
 # A press right after a recording begins is the press that began it, and ends nothing.
 START_GRACE_SECS = 0.6
@@ -352,7 +353,7 @@ def play(audio: np.ndarray, *stops: threading.Event) -> None:
             for pos in range(0, len(audio), chunk):
                 if _stopped(stops):
                     break
-                frame = audio[pos: pos + chunk].reshape(-1, 1)
+                frame = np.tanh(audio[pos: pos + chunk] * SOUND_GAIN).reshape(-1, 1)
                 monitor.spoken(frame, PLAYBACK_RATE)
                 stream.write(frame)
     except Exception as e:
@@ -427,14 +428,18 @@ def _frame(
     n: int,
     voice: np.ndarray | None,
     voice_gain: float,
+    bed_gain: float = 1.0,
 ) -> np.ndarray:
     # n samples from at: the bed, and over it, the voice if it is due.
     frame = np.zeros(n, dtype="float32")
     part = bed[at: at + n]
-    frame[:len(part)] += part
+    frame[:len(part)] += part * bed_gain
     if voice is not None:
         frame[:len(voice)] += voice * voice_gain
-    if voice is not None and voice_gain > 1.0:
+    if (
+        (voice is not None and voice_gain > 1.0)
+        or (len(part) > 0 and bed_gain > 1.0)
+    ):
         frame = np.tanh(frame)
     else:
         frame = np.clip(frame, -1.0, 1.0)
@@ -448,12 +453,14 @@ def play_stream(
     voice_offset_secs: float = 0.0,
     reverb: bool = True,
     voice_gain: float = 1.0,
+    bed_gain: float = SOUND_GAIN,
 ) -> None:
     """
     The borrowed voice (raw 16-bit PCM at PLAYBACK_RATE), sounded as it flows in,
     over bed (the greeting's bell), which sounds at once while the voice enters
     voice_offset_secs later, or later still if it is not yet ready. Until both
-    are done, or until any of stops. Boosted voice is softly limited at the mix.
+    are done, or until any of stops. Boosted voice and bed are softly limited
+    together at the mix.
     """
     chunk = int(PLAYBACK_RATE * 0.05)
     flow = VoiceFlow(speech, stops, reverb)
@@ -478,6 +485,7 @@ def play_stream(
                     chunk,
                     flow.take(chunk) if voice_due else None,
                     voice_gain,
+                    bed_gain,
                 )
                 monitor.spoken(frame, PLAYBACK_RATE)
                 stream.write(frame)

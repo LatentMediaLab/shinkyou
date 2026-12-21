@@ -11,7 +11,7 @@ import soundfile as sf
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from audio import NO_BED, _frame, trim_reference_silence
+from audio import NO_BED, SOUND_GAIN, _frame, trim_reference_silence
 
 
 class VoiceGainTests(unittest.TestCase):
@@ -31,6 +31,16 @@ class VoiceGainTests(unittest.TestCase):
         mixed = _frame(bed, 0, len(bed), None, 2.0)
 
         np.testing.assert_allclose(mixed[:, 0], bed)
+
+    def test_bell_and_voice_use_the_same_gain_and_limiter(self) -> None:
+        samples = np.array([0.25, 0.5, 1.0], dtype=np.float32)
+
+        bell = _frame(samples, 0, len(samples), None, 1.0, SOUND_GAIN)
+        voice = _frame(NO_BED, 0, len(samples), samples, SOUND_GAIN)
+
+        np.testing.assert_allclose(bell, voice)
+        self.assertGreater(float(bell[0, 0]), float(samples[0]))
+        self.assertLess(float(np.max(np.abs(bell))), 1.0)
 
     def test_reference_trim_removes_edge_silence_and_keeps_internal_pause(self) -> None:
         rate = 1000
