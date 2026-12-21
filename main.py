@@ -97,6 +97,7 @@ IDLE_TIMEOUT_RANGE = (25.0, 45.0)
 # panel allows.
 Style = tuple[tuple[int, int, int], tuple[int, int, int]]
 PRAYER_STYLE = (TEXT_COLOR, BACKGROUND)
+PRAYER_FONT_SIZE = 20
 TRANSITION_STYLE = (WHITE, BLACK)       # the dark before the Entity arrives
 LISTENING_STYLE = (TEXT_COLOR, WHITE)   # blank while the seeker speaks
 GREETING_STYLE = (RED, BACKGROUND)
@@ -147,6 +148,7 @@ class Panel:
         quick: bool = False,
         still: bool = False,
         vertical: bool | None = None,
+        font_size: int | None = None,
     ) -> None:
         self.failure: BaseException | None = None
         self.started = threading.Event()
@@ -161,6 +163,7 @@ class Panel:
                 "quick": quick,
                 "still": still,
                 "vertical": vertical,
+                "font_size": font_size,
             },
             daemon=True,
         )
@@ -171,7 +174,18 @@ class Panel:
             if not self.started.is_set():
                 self.skipped = True
 
-    def run(self, display: Display, text: str, style: Style, after: Panel | None, **manner: bool) -> None:
+    def run(
+        self,
+        display: Display,
+        text: str,
+        style: Style,
+        after: Panel | None,
+        dense: bool = False,
+        quick: bool = False,
+        still: bool = False,
+        vertical: bool | None = None,
+        font_size: int | None = None,
+    ) -> None:
         if after is not None:
             after.thread.join()
         with self.lock:
@@ -179,7 +193,10 @@ class Panel:
             if self.skipped:
                 return
         try:
-            display.show(text, *style, **manner)
+            display.show(
+                text, *style, dense=dense, quick=quick, still=still,
+                vertical=vertical, font_size=font_size,
+            )
         except BaseException as e:
             self.failure = e
 
@@ -345,7 +362,7 @@ class Ritual:
 
         # Nothing is heard until the first page of the invocation stands whole.
         invitation = Panel(self.display, display_page(0), PRAYER_STYLE,
-                           dense=True, still=True)
+                           dense=True, still=True, font_size=PRAYER_FONT_SIZE)
         self.invitation = invitation
         print("\n  [The invocation appears...]")
         while invitation.thread.is_alive():
@@ -394,6 +411,7 @@ class Ritual:
                                 after=current,
                                 dense=True,
                                 still=True,
+                                font_size=PRAYER_FONT_SIZE,
                             )
                             self.invitation = current
                             break
@@ -516,13 +534,8 @@ class Ritual:
         self.session.stage = ARRIVAL
         print("\n  [The rehearsal is over. The attendant leaves; the Entity will arrive.]\n")
         self.transition = Panel(
-            self.display, entity.RECEIVED[self.language], TRANSITION_STYLE,
+            self.display, entity.AFTER_REHEARSAL[self.language], TRANSITION_STYLE,
             after=self.wordless or self.invitation, still=True,
-        )
-        self.transition.join()
-        self.transition = Panel(
-            self.display, entity.BEGIN_ALONE[self.language], GREETING_STYLE,
-            after=self.transition, dense=True, still=True,
         )
         self.transition.join()
         self.wordless = None

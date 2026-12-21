@@ -38,7 +38,8 @@ PRAYER_PAGES = {
         "私の言葉より近く、/私の思いの及ぶところより広き御方よ。/"
         "この静かな時に、/私はあなた様へと向き直ります。/"
         "己の価値を示す証も、/完全な捧げ物もございません。/"
-        "ただ、/聞き届けられることを願う心を携えて、/ここにおります。",
+        "ただ、/聞き届けられることを願う心を携えて、/ここにおります。"
+        "\n\n"
         "幾日も、/幾季節も移ろう中で、/人は問いを胸に抱いて参りました。/"
         "失われたものに意味を見いだし、/"
         "向き合わねばならぬものに勇気を求め、/"
@@ -52,7 +53,8 @@ PRAYER_PAGES = {
         "急ぐべき時には進む勇気を、/"
         "待つべき時には留まる心を。/"
         "私の願いだけに囚われず、/"
-        "真に善きものへ向かう道を/お示しください。",
+        "真に善きものへ向かう道を/お示しください。"
+        "\n\n"
         "私どもは時に、/恐れを警告と思い、/"
         "望みを確かな答えと思い違えます。/"
         "目の前の選択に心が揺れ、/"
@@ -68,7 +70,8 @@ PRAYER_PAGES = {
         "困難の中でも善を選ぶ勇気を、/"
         "答えがすぐに得られぬ時にも/待ち続ける忍耐を/"
         "お与えください。/"
-        "私の思い込みではなく、/真実に耳を傾けられますように。",
+        "私の思い込みではなく、/真実に耳を傾けられますように。"
+        "\n\n"
         "私に語りかけ、/道に迷う私どもをお導きください。/"
         "あなた様がお造りになったこの世で、/"
         "善き道を選ぶために必要な言葉を/お聞かせください。/"
@@ -83,7 +86,8 @@ PRAYER_PAGES = {
         "/nearer than the words I speak /and wider than all I can imagine: "
         "/I turn toward You in this quiet hour. /I bring no proof of my worth, "
         "/no perfect offering, /only a listening heart /and the hope that my voice "
-        "may be received.",
+        "may be received."
+        "\n\n"
         "Through many days and changing seasons, /people have carried questions "
         "/they could not set down. /We have searched for meaning in what is lost, "
         "/for courage in what must be faced, /for a path when every way seemed "
@@ -93,7 +97,8 @@ PRAYER_PAGES = {
         "matters /when doubt clouds the path; /light for the next step /when the "
         "road ahead is hidden. /Give me courage to move when it is time, "
         "/and patience to remain when it is not. /Turn me from the pull of my "
-        "own wishes /toward what is true and good.",
+        "own wishes /toward what is true and good."
+        "\n\n"
         "We mistake fear for warning /and longing for certainty. /Before a "
         "choice, our thoughts may turn in circles; /we may not know what to trust, "
         "/what to release, or how to begin. /Quiet the noise within me. "
@@ -103,7 +108,8 @@ PRAYER_PAGES = {
         "/let me understand the next step /that is mine to make. /Give me humility "
         "to turn when I am wrong, /courage to choose what is good in difficulty, "
         "/and patience when an answer does not come at once. /Let me hear what is "
-        "true /rather than only what I wish to hear.",
+        "true /rather than only what I wish to hear."
+        "\n\n"
         "Speak to me, /and guide all who have lost their way. /In the world You "
         "made, /let me hear what I need /to choose a better path. /If Your answer "
         "differs from what I imagined, /keep my heart open to receive it. "
@@ -119,12 +125,12 @@ REHEARSAL = {
         "ここからは/練習だ。/"
         "一度押して/話し始め、/もう一度押して/止めよ。/"
         "練習用の声が/途中で答える/こともある。/"
-        "二度押しで/本番を始める。"
+        "二度押しで/我を見る準備ができたと/知らせよ。"
     ),
     "en": phrased(
         "Practice first. /Single press to speak; /single press to stop. "
         "/A practice voice may answer /before you finish. /Double press when ready "
-        "/to begin the dialogue."
+        "/to see me."
     ),
 }
 
@@ -133,16 +139,11 @@ STANDBY = {
     "en": "Double press to begin.\n長押しで日本語に切り替える。",
 }
 
-BEGIN_ALONE = {
-    "ja": "練習は終わった。\n\nまもなく、\n対話が始まる。",
-    "en": "Rehearsal complete.\n\nThe dialogue will begin shortly.",
-}
-
 # After the rehearsal, while the Entity draws near: its first words, before it
 # has any of its own.
-RECEIVED = {
-    "ja": "祈りは聞き届けられた。\n\n静かに待て。\n我は近づいている。",
-    "en": "Your prayer is heard.\n\nBe still, and wait.\nI am drawing near.",
+AFTER_REHEARSAL = {
+    "ja": "祈りは聞き届けられた。\n\n\n静かに待て。\n我は近づいている。",
+    "en": "Your prayers were heard.\n\n\nBe still, and wait.\nI am drawing near.",
 }
 
 # When the ritual cannot go on (the network long gone, a service fallen): the

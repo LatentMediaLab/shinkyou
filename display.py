@@ -63,6 +63,16 @@ NORMAL = Setting(FONT_SIZES, LINE_SPACING, COLUMN_SPACING)
 # be. Only screens shown with dense=True; never the Entity's words.
 DENSE = Setting(list(range(34, 17, -1)), line_spacing=1.22, column_spacing=1.2)
 
+
+def setting_for(dense: bool, font_size: int | None = None) -> Setting:
+    setting = DENSE if dense else NORMAL
+    if font_size is None:
+        return setting
+    if font_size <= 0:
+        raise ValueError("font_size must be positive")
+    return Setting([font_size], setting.line_spacing, setting.column_spacing)
+
+
 # A semi-cursive brush: the hand of something writing, not a machine printing.
 FONT_PATH = os.getenv("FONT_PATH", os.path.join(HERE, "assets", "fonts", "FOT-ShinGyoReiStdN-R.otf"))
 # ShinGyoRei writes latin in its own strange hand (its e is near an epsilon).
@@ -627,9 +637,10 @@ def render_text(
     background: tuple[int, int, int] = BACKGROUND,
     dense: bool = False,
     vertical: bool | None = None,
+    font_size: int | None = None,
 ) -> Image.Image:
     # The words alone, centred, and nothing else: no header, no rule, no footer.
-    setting = DENSE if dense else NORMAL
+    setting = setting_for(dense, font_size)
     if not text.strip():
         return Image.new("RGB", (EPD_WIDTH, EPD_HEIGHT), background)
     use_vertical = is_vertical(text, vertical)
@@ -691,6 +702,7 @@ class Display:
         quick: bool = False,
         still: bool = False,
         vertical: bool | None = None,
+        font_size: int | None = None,
     ) -> None:
         # One screen, waited for to the end: nothing is heard while words still appear.
         # still: at its own clock (PANEL_SPEED_STILL). quick: in black and yellow, cut short, where PANEL_QUICK allows it.
@@ -699,9 +711,9 @@ class Display:
             if quick:
                 self.turned = not self.turned
                 color, background = (WHITE, BLACK) if self.turned else (BLACK, WHITE)
-            image = render_text(text, color, background, dense, vertical)
+            image = render_text(text, color, background, dense, vertical, font_size)
             if self.mock:
-                self._show_mock(image, text, dense, vertical)
+                self._show_mock(image, text, dense, vertical, font_size)
                 return
             self.paint(image, PANEL_QUICK if quick else 0, PANEL_SPEED_STILL if still else PANEL_SPEED)
 
@@ -775,9 +787,10 @@ class Display:
         text: str,
         dense: bool = False,
         vertical: bool | None = None,
+        font_size: int | None = None,
     ) -> None:
         image.save("screen.png")
-        setting = DENSE if dense else NORMAL
+        setting = setting_for(dense, font_size)
         use_vertical = is_vertical(text, vertical)
         if use_vertical:
             columns, f = layout_vertical(text, setting)
