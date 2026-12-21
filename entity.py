@@ -78,8 +78,8 @@ BEGIN_ALONE = {
     "en": "Rehearsal complete.\n\nThe dialogue will begin shortly.",
 }
 
-# The moment the prayer ends, while the voice is borrowed and the Entity draws
-# near: its first words, before it has any of its own.
+# After the rehearsal, while the Entity draws near: its first words, before it
+# has any of its own.
 RECEIVED = {
     "ja": "祈りは聞き届けられた。\n\n静かに待て。\n我は近づいている。",
     "en": "Your prayer is heard.\n\nBe still, and wait.\nI am drawing near.",

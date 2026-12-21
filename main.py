@@ -355,8 +355,6 @@ class Ritual:
         # were found in the prayer.
         self.prayer_ended = time.monotonic()
         self.session.stage = ARRIVAL
-        self.transition = Panel(self.display, entity.RECEIVED[self.language], TRANSITION_STYLE,
-                                after=self.invitation, still=True)
         print("  [The prayer is heard...]")
         if voice.VOICE_BACKEND == "elevenlabs":
             with ThreadPoolExecutor(max_workers=1) as pool:
@@ -449,8 +447,13 @@ class Ritual:
         self.session.stage = ARRIVAL
         print("\n  [The rehearsal is over. The attendant leaves; the Entity will arrive.]\n")
         self.transition = Panel(
+            self.display, entity.RECEIVED[self.language], TRANSITION_STYLE,
+            after=self.wordless or self.invitation, still=True,
+        )
+        self.transition.join()
+        self.transition = Panel(
             self.display, entity.BEGIN_ALONE[self.language], GREETING_STYLE,
-            after=self.wordless or self.transition, dense=True, still=True,
+            after=self.transition, dense=True, still=True,
         )
         self.transition.join()
         self.wordless = None
