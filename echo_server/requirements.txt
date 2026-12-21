@@ -5,6 +5,7 @@ python-dotenv
 numpy
 scipy
 sounddevice
+soundfile
 httpx
 fastapi
 uvicorn
