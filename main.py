@@ -139,6 +139,7 @@ class Panel:
         dense: bool = False,
         quick: bool = False,
         still: bool = False,
+        vertical: bool | None = None,
     ) -> None:
         self.failure: BaseException | None = None
         self.started = threading.Event()
@@ -148,7 +149,13 @@ class Panel:
             after.supersede()
         self.thread = threading.Thread(
             target=self.run, args=(display, text, style, after),
-            kwargs={"dense": dense, "quick": quick, "still": still}, daemon=True,
+            kwargs={
+                "dense": dense,
+                "quick": quick,
+                "still": still,
+                "vertical": vertical,
+            },
+            daemon=True,
         )
         self.thread.start()
 
