@@ -454,6 +454,8 @@ def play_stream(
     reverb: bool = True,
     voice_gain: float = 1.0,
     bed_gain: float = SOUND_GAIN,
+    gate: threading.Event | None = None,
+    gate_timeout_secs: float = 60.0,
 ) -> None:
     """
     The borrowed voice (raw 16-bit PCM at PLAYBACK_RATE), sounded as it flows in,
@@ -461,9 +463,16 @@ def play_stream(
     voice_offset_secs later, or later still if it is not yet ready. Until both
     are done, or until any of stops. Boosted voice and bed are softly limited
     together at the mix.
+
+    gate: the voice is drawn at once and kept ready, but nothing sounds until the
+    gate is set (or gate_timeout_secs pass, so a failed screen never leaves silence).
     """
     chunk = int(PLAYBACK_RATE * 0.05)
     flow = VoiceFlow(speech, stops, reverb)
+    if gate is not None:
+        deadline = time.monotonic() + gate_timeout_secs
+        while not gate.wait(0.05) and not _stopped(stops) and time.monotonic() < deadline:
+            pass
     offset = int(voice_offset_secs * PLAYBACK_RATE)
     written = 0
     try:

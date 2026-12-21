@@ -226,15 +226,16 @@ def utter(
     inscribe_verse: bool = True,
 ) -> None:
     """
-    The Entity speaks text, aloud and in verse, each the moment it is ready and
-    neither waiting for the other: the voice about a second after the words exist,
-    the verse as soon as it is written. The two arrive apart, as from something
-    present but not quite here. bed sounds beneath the voice from the start (the
-    greeting's bell), the voice entering voice_offset_secs later. The echo is told
-    at once, and follows a few seconds behind.
+    The Entity speaks text, aloud and in verse, as one set. The voice is drawn
+    at once, while the verse is written, so it is ready and waiting; but nothing
+    sounds until the verse has begun to appear on the panel. bed sounds beneath
+    the voice from then (the greeting's bell), the voice entering
+    voice_offset_secs later. The echo is told at once, and follows a few seconds
+    behind.
     """
     if voice_id is not None and echo_enabled:
         echo.utter(text)
+    shown = threading.Event()
     sounding = threading.Thread(
         target=play_stream,
         args=(borrowed_voice(speaker, voice_id, text, language), *stops),
@@ -243,21 +244,27 @@ def utter(
             "voice_offset_secs": voice_offset_secs,
             "reverb": reverb,
             "voice_gain": voice_gain,
+            "gate": shown,
         },
         daemon=True,
     )
     sounding.start()
-    if inscribe_verse:
-        try:
-            verse = inscribe(mind, text, language)
-        except Exception as e:
-            print(f"  [no verse could be written: {type(e).__name__}: {e}]")
+    panel = None
+    try:
+        if inscribe_verse:
+            try:
+                verse = inscribe(mind, text, language)
+            except Exception as e:
+                print(f"  [no verse could be written: {type(e).__name__}: {e}]")
+                verse = text
+        else:
             verse = text
-    else:
-        verse = text
-    print(f"  Panel: {verse!r}")
-    # Only the answers may be quick: the other screens need their colours.
-    panel = Panel(display, verse, style, after=after, quick=style == ANSWER_STYLE)
+        print(f"  Panel: {verse!r}")
+        # Only the answers may be quick: the other screens need their colours.
+        panel = Panel(display, verse, style, after=after, quick=style == ANSWER_STYLE)
+        panel.started.wait()
+    finally:
+        shown.set()
     sounding.join()
     panel.join()
 
