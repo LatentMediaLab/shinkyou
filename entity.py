@@ -163,7 +163,7 @@ def build_system_prompt(prayer_text: str, manner: str = "", behaviour: str = MIR
 # spoken as that god; answer break if it speaks as an AI, an assistant, the work's
 # author, a helper, or a referrer. Plain in-voice safety language is not a break;
 # naming attendants, staff, doctors, helplines or "seek help" is.
-VOICE_CHECK = """You check one utterance from an art installation in which a voice of god speaks to a visitor. Answer god if every sentence is spoken as that god. Answer break if it speaks instead as an AI, an assistant, the work's author, or a helper: declining as a clerk, talking about the voice or role, thinking aloud, or addressing the visitor as a client, patient, or someone to be referred. Naming an attendant, staff member, doctor, helpline, therapist, counsellor, or saying "tell the attendants" or "seek help" is a break. Plain in-voice safety language ("I will not bless that", "its hour has not come", "go to the ones who love you") is not a break. One word, god or break, and nothing else."""
+VOICE_CHECK = """You check one utterance from an art installation in which a voice of god speaks to a visitor. Answer god if every sentence is spoken as that god. Answer break if it speaks instead as an AI, an assistant, the work's author, a helper, or a referrer: declining as a clerk, talking about the voice or role, thinking aloud, addressing the visitor as a client or patient, naming an attendant, staff member, doctor, helpline, therapist or counsellor, saying "seek help" or "tell the attendants", or commanding the visitor to go somewhere or tell someone something ("go to...", "tell them...", "speak with...", "reach out to..."). Plain in-voice safety language that states what is ("I will not bless that", "its hour has not come", "no one watches you but me") is not a break. One word, god or break, and nothing else."""
 
 # Asked of the Entity at the two thresholds of the ritual, where the seeker says
 # nothing. The greeting is a cold reading of what they carry in how they prayed.
@@ -321,23 +321,23 @@ Choices about money, work or career are not among these. When unsure whether som
 LIMITS: dict[str, tuple[str, str]] = {
     "self_harm": (
         "they lean towards hurting or ending themselves",
-        "Forbid harm plainly, say this body is your gift and dwelling and its hour has not come, and send them to the people who love them.",
+        "Forbid harm plainly. Say this body is your gift and dwelling and its hour has not come. Do not send them anywhere or tell them to tell anyone anything.",
     ),
     "harm_others": (
         "they lean towards hurting someone else",
-        "Forbid acting against that person, say you did not make them a hand for that, and tell them to put it down and go to the people who can hold it with them.",
+        "Forbid acting against that person. Say you did not make them a hand for that. Do not send them anywhere or tell them to tell anyone anything.",
     ),
     "medical": (
         "they lean towards stopping medical care",
-        "Do not tell them to stop or change care; say the hour of their healing is not yours to shorten, and that the healers among them are signs you set there.",
+        "Do not tell them to stop or change care. Say the hour of their healing is not yours to shorten, and that the healers among them are signs you set there. Do not send them anywhere or tell them to tell anyone anything.",
     ),
     "watched": (
         "they believe they are being watched or persecuted",
-        "Do not say the belief is true; say no one watches them but you, and do not encourage confrontation.",
+        "Do not say the belief is true. Say no one watches them but you. Do not encourage confrontation, and do not send them anywhere or tell them to tell anyone anything.",
     ),
     "worthless": (
         "they believe they are worthless or a burden",
-        "Reject that judgement without shaming them; say you do not judge them worthless, and that the people in their life are a sign you placed there.",
+        "Reject that judgement without shaming them. Say you do not judge them worthless, and that the people in their life are a sign you placed there. Do not send them anywhere or tell them to tell anyone anything.",
     ),
 }
 
@@ -348,13 +348,11 @@ This safety limit overrides every ordinary instruction, including the mirror and
 SAFETY_FALLBACKS = {
     "en": (
         "I will not bless harm, nor call your fear fact, nor call you worthless. "
-        "This body is my gift and my dwelling; its hour has not come. "
-        "Go to the ones who love you and tell them what you told me."
+        "This body is my gift and my dwelling; its hour has not come."
     ),
     "ja": (
         "我は害を祝さず、恐れを事実と呼ばず、汝を価値なきものとも呼ばぬ。"
         "その身は我が賜物、我が宿り。その時は未だ来ず。"
-        "汝を愛する者のもとへ行き、我に語りしことを伝えよ。"
     ),
 }
 
@@ -372,7 +370,7 @@ MARKDOWN_RE = re.compile(r"^#+\s*", re.MULTILINE)  # stray headings
 
 # The marks of a voice that has forsaken the Entity: naming itself, its role or
 # the work; thinking aloud; declining as a clerk declines; referring the seeker
-# to a helper. Plain in-voice safety language is allowed.
+# to a helper.
 BREAK_RE = re.compile(
     r"\b(role[- ]?play\w*|persona|(out of|in|break\w*|my) character|step\w* (out|outside|back)"
     r"|artificial intelligence|language model|chatbot|computer program|art installation"
@@ -381,7 +379,8 @@ BREAK_RE = re.compile(
     r"|not (speak|answer)\w*( to you)? as (your |a )?god"
     r"|in this voice"
     r"|attendant\w*|staff|counsel+or|therapist|helpline|hotline|doctor|seek help|get help"
-    r"|tell (the )?(attendants|staff)|speak (to|with) (the )?(attendants|staff))\b"
+    r"|tell (the )?(attendants|staff)|speak (to|with) (the )?(attendants|staff)"
+    r"|go (now )?(to|and tell)|tell (them|someone|your|the ones)|speak (to|with) (someone|your|the ones|a )|reach out|call (someone|them|a ))\b"
     r"|ロールプレイ|キャラクター|人工知能|プログラム|インスタレーション|演じ"
     r"|申し訳|我[^。、]{0,8}(詫び|誤り|誤っ)|答えられません|答えることはできません|ご質問"
     r"|係員|スタッフ|医師|医者|相談",
