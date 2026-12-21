@@ -56,6 +56,14 @@ class RitualBroken(Exception):
     pass
 
 
+def standby_action(key: str | None, language: str) -> tuple[str, str]:
+    if key == "e":
+        return "start", language
+    if key in ("i", "p"):
+        return "toggle_language", "en" if language == "ja" else "ja"
+    return "wait", language
+
+
 def abide(session: Session) -> None:
     # The ritual goes on, unless it has been broken.
     if session.abort.is_set():

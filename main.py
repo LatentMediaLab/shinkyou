@@ -62,6 +62,7 @@ from control import (
     button_pipe,
     raw_keyboard,
     read_key,
+    standby_action,
 )
 from display import BACKGROUND, BLACK, GOLD, RED, TEXT_COLOR, WHITE, Display
 from entity import CHARACTER_COUNTED, entity_answers, inscribe
@@ -626,7 +627,7 @@ def keep_watch(session: Session, ritual: threading.Thread) -> None:
     while ritual.is_alive():
         key = read_key()
         if key in ("i", "p"):
-            print("\n  [The ritual is broken. Beginning again...]\n")
+            print("\n  [The ritual is broken. Returning to standby...]\n")
             session.abort.set()
             ritual.join()
             break
@@ -678,6 +679,25 @@ def keep_watch(session: Session, ritual: threading.Thread) -> None:
                     print("  [The voice is speaking; wait for it to listen again.]\n")
 
 
+def await_start(display: Display, language: str) -> str:
+    print(
+        "\nThe installation is at rest...\n"
+        "  e / double tap: begin the invocation\n"
+        "  i / long press: switch Japanese / English\n"
+        "  q: the attendant ends an active ritual\n"
+    )
+    while True:
+        Panel(display, prompts.STANDBY[language], PRAYER_STYLE, dense=True, still=True).join()
+        while True:
+            action, language = standby_action(read_key(), language)
+            if action == "start":
+                    print("\n  [The invocation begins.]\n")
+                    return language
+            if action == "toggle_language":
+                    print(f"\n  [The language is now {language}.]\n")
+                    break
+
+
 def stop(signum: int, _frame) -> None:
     # However the program is ended, it ends as by Ctrl-C: the ritual cleared, the
     # panel too.
@@ -717,13 +737,7 @@ def main() -> None:
     with Display(clear_on_exit=True) as display, raw_keyboard(), button_pipe():
         monitor.serve(BUTTON_FIFO)
         while True:
-            print(
-                "\nThe experience begins...\n"
-                "  e  end the prayer / end the ritual (farewell)\n"
-                "  i  break the ritual and begin again\n"
-                "  q  the attendant ends it (the Entity leaves of its own accord, bells toll)\n"
-                "  (PiSugar button: double tap = e, long press = i)\n"
-            )
+            language = await_start(display, language)
 
             session = Session()
             ritual = threading.Thread(

@@ -56,6 +56,11 @@ REHEARSAL = {
     ),
 }
 
+STANDBY = {
+    "ja": "二度押しで祈りを始める。\n長押しで英語に切り替える。",
+    "en": "Double press to begin.\nLong press to switch to Japanese.",
+}
+
 BEGIN_ALONE = {
     "ja": "練習は終わった。\n\nまもなく、\n対話が始まる。",
     "en": "Rehearsal complete.\n\nThe dialogue will begin shortly.",

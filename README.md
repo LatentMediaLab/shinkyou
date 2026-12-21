@@ -107,7 +107,7 @@ lib/                 the panel's driver
 | Waveshare 4inch e-Paper (E) | 400×600, six colours, full refresh only (~10 s at `PANEL_SPEED=7`; ~20 s as shipped; ~1 s for answers with `PANEL_QUICK`). `PANEL_SPEED_STILL` slows the screens before the Entity arrives alone, for deeper ink |
 | USB microphone              | The prayer and the questions                                                                                                                                                                                     |
 | Speaker                     | The practice voice, the Entity's voice and the bells                                                                                                                                                             |
-| PiSugar battery button      | End prayer, rehearse, begin dialogue, hasten arrival and farewell                                                                                                                                                |
+| PiSugar battery button      | Start the invocation, switch standby language, end prayer, rehearse, begin dialogue, hasten arrival and farewell                                                                                                 |
 | Mac and four speakers       | The echo and the cave                                                                                                                                                                                            |
 | Tapo smart plug             | The fans                                                                                                                                                                                                         |
 | Two Tapo L535E bulbs        | Red standby, with arrival and farewell brightness fades                                                                                                                                                          |
@@ -143,12 +143,12 @@ python3 main.py
 
 For local mode, first start Ollama on the Mac and the authenticated inference service described below. The Pi checks that the service is reachable and that the configured Ollama model is installed before beginning. The audio models load on first use, which can take longer while weights are downloaded and warmed up.
 
-Start it before seekers arrive; the invocation appears on the panel. The language is selected by `LANGUAGE_OVERRIDE` or defaults to Japanese. When a ritual ends, the next experience begins by itself. If one must be interrupted, a long press (`i` or `p`) breaks it and begins again. `Ctrl-C` stops the program (so does `kill`, or closing the terminal), clearing any ritual first and then the panel, which takes about ten seconds. A voice clone that a crash or power cut left behind is deleted at the next start.
+Start it before seekers arrive; the standby prompt appears on the panel. A double press begins the invocation. Before starting, a long press (`i` or `p`) toggles between Japanese and English; `LANGUAGE_OVERRIDE` chooses the starting language, defaulting to Japanese. When a ritual ends, the installation returns to standby and waits for another double press. During a ritual, a long press breaks it and returns to standby. `Ctrl-C` stops the program (so does `kill`, or closing the terminal), clearing any ritual first and then the panel, which takes about ten seconds. A voice clone that a crash or power cut left behind is deleted at the next start.
 
 | Key       | Button     | Effect                                                                                                                                                     |
 | --------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `e`       | double tap | End the prayer; hasten the Entity's arrival; end rehearsal and begin the dialogue; take leave (the farewell, which also cuts short an answer being spoken) |
-| `i` / `p` | long press | Break the ritual and begin again                                                                                                                           |
+| `e`       | double tap | At standby, begin the invocation; during the ritual, end the prayer, hasten arrival, begin dialogue, or take leave |
+| `i` / `p` | long press | At standby, toggle the language; during a ritual, break it and return to standby                  |
 | `o`       | single tap | In rehearsal and dialogue, start or stop recording; ignored while a voice answers                                                                          |
 
 For the PiSugar button, set each custom tap's shell in the PiSugar web UI (port 8421):
@@ -204,6 +204,7 @@ Its words are about 15% of the utterance's length. Each new echo dims those stil
 
 ```bash
 python tests/entity_test.py                    # the Entity, on prayers and questions in both languages
+python tests/control_test.py                   # standby button behavior
 python tests/local_backend_test.py              # local Qwen client request and health checks
 python tests/entity_test.py limit --repeat 3   # only the cases whose name holds "limit", three times
 python tests/panel_test.py "your words"        # draw to screen.png (--real: to the panel; --ja: a sample)
