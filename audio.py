@@ -6,6 +6,7 @@ from the microphone, the borrowed voice swelling out of its own echo, the bells.
 from __future__ import annotations
 
 import functools
+import io
 import os
 import queue
 import random
@@ -80,6 +81,34 @@ def compress_for_ivc(src_wav: str, dst_wav: str, target_rate: int = 22050) -> No
 def trim_trailing_silence(audio: np.ndarray, threshold: float = 0.01) -> np.ndarray:
     active = np.where(np.abs(audio) > threshold)[0]
     return audio if len(active) == 0 else audio[:active[-1] + 1]
+
+
+def trim_reference_silence(
+    wav: bytes,
+    threshold: float = 0.005,
+    padding_secs: float = 0.15,
+) -> bytes:
+    data, rate = sf.read(io.BytesIO(wav), dtype="float32")
+    if data.ndim > 1:
+        data = data.mean(axis=1)
+    if len(data) == 0:
+        raise ValueError("The voice reference is empty")
+
+    frame_size = max(1, int(rate * 0.02))
+    frame_count = (len(data) + frame_size - 1) // frame_size
+    padded = np.pad(data, (0, frame_count * frame_size - len(data)))
+    frames = padded.reshape(frame_count, frame_size)
+    levels = np.sqrt(np.mean(np.square(frames), axis=1))
+    active = np.flatnonzero(levels > threshold)
+    if len(active) == 0:
+        raise ValueError("The voice reference contains no clear speech")
+
+    padding = int(rate * padding_secs)
+    start = max(0, int(active[0]) * frame_size - padding)
+    stop = min(len(data), (int(active[-1]) + 1) * frame_size + padding)
+    trimmed = io.BytesIO()
+    sf.write(trimmed, data[start:stop], rate, format="WAV", subtype="PCM_16")
+    return trimmed.getvalue()
 
 
 # ── Receiving ─────────────────────────────────────────────────────────────────

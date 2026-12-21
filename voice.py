@@ -16,7 +16,7 @@ import httpx2
 from elevenlabs import VoiceSettings
 from elevenlabs.client import ElevenLabs
 
-from audio import PLAYBACK_RATE
+from audio import PLAYBACK_RATE, trim_reference_silence
 from local_ai import LocalAIClient
 
 VoiceClient = ElevenLabs | LocalAIClient
@@ -79,7 +79,7 @@ def borrow_voice(
     with open(prayer_wav, "rb") as f:
         audio = f.read()
     if isinstance(client, LocalAIClient):
-        voice_id = client.upload_voice(audio, prayer_text)
+        voice_id = client.upload_voice(trim_reference_silence(audio), prayer_text)
         print("  [The voice is borrowed locally.]")
         return voice_id
     # labels must be given: left out, the SDK sends a placeholder the API refuses.

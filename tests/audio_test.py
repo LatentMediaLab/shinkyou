@@ -1,15 +1,17 @@
 from __future__ import annotations
 
 import sys
+import io
 import unittest
 from pathlib import Path
 
 import numpy as np
+import soundfile as sf
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from audio import NO_BED, _frame
+from audio import NO_BED, _frame, trim_reference_silence
 
 
 class VoiceGainTests(unittest.TestCase):
@@ -29,6 +31,21 @@ class VoiceGainTests(unittest.TestCase):
         mixed = _frame(bed, 0, len(bed), None, 2.0)
 
         np.testing.assert_allclose(mixed[:, 0], bed)
+
+    def test_reference_trim_removes_edge_silence_and_keeps_internal_pause(self) -> None:
+        rate = 1000
+        silence = np.zeros(500, dtype=np.float32)
+        speech = np.full(200, 0.2, dtype=np.float32)
+        audio = np.concatenate([silence, speech, silence[:200], speech, silence])
+        source = io.BytesIO()
+        sf.write(source, audio, rate, format="WAV", subtype="PCM_16")
+
+        trimmed = trim_reference_silence(source.getvalue())
+        result, result_rate = sf.read(io.BytesIO(trimmed), dtype="float32")
+
+        self.assertEqual(result_rate, rate)
+        self.assertGreater(len(result), 800)
+        self.assertLess(len(result), len(audio))
 
 
 if __name__ == "__main__":

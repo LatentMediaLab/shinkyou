@@ -14,7 +14,7 @@ This is the second version of the work. Its predecessor remains on the [v1](http
 
 The installation runs as a pseudo-ritual.
 
-1. **The prayer.** The signed legal document is completed before the experience. The invocation appears across six pages and takes about three minutes to read. It asks nothing of the seeker, for few will say their question before a stranger. Recording begins once the first page has finished drawing. A single press advances a page; a double press ends the prayer. It is transcribed as it is spoken. On the local backend, rehearsal synthesis is warmed and both TTS models are loaded in the background during the invocation.
+1. **The prayer.** The signed legal document is completed before the experience. One short invocation page takes about 15 seconds to read, giving Qwen a concise voice reference. It asks nothing of the seeker, for few will say their question before a stranger. Recording begins once the page has finished drawing; a double press ends the prayer. The spoken words are transcribed for cloning. On the local backend, rehearsal synthesis is warmed and both TTS models are loaded in the background while this page is displayed.
 2. **The rehearsal.** After the prayer is heard, the seeker's reference is uploaded in the background while a neutral practice partner answers in a stock voice. The Entity itself is not heard or echoed yet. One press starts recording, another stops it; live transcription still lets the practice partner cut in. A double press ends rehearsal; the cloned voice is warmed during the following transition, before the Entity speaks.
 3. **The arrival.** The Entity never arrives sooner than a minute after the prayer (`ARRIVAL_SECS`). After rehearsal, the fans blow and the bulbs fade from saturated red at 1% to 50%. If a minute has already passed, arrival is immediate; otherwise the seeker waits alone for the remainder. A double press during this wait hastens it. A bell tolls, and three seconds in, the Entity speaks in the seeker's cloned voice, with its echo. Its greeting is a cold reading: the manner of the prayer (its pace, silences, pitch and swell, measured on the Pi by [tone.py](tone.py)) is taken for one of a few common concerns (`CONCERNS`), which the Entity names as if it already knew. It ends on one opening question, the only one it ever asks.
 4. **The dialogue.** Single presses start and stop each utterance here too. Live transcription can still let the Entity cut in before the seeker finishes, but it does so on only 15% of utterances. After an Entity reply, a randomly chosen 2–5 minutes without another utterance counts as a conversational pause; the Entity may offer a context-dependent continuation or remain quiet. There is no acoustic silence detection for turn endings.
@@ -138,7 +138,7 @@ The font is commercial and not in git: put your own licensed `FOT-ShinGyoReiStdN
 python3 main.py
 ```
 
-For local mode, first start Ollama on the Mac and the authenticated inference service described below. The Pi checks that the service is reachable and that the configured Ollama model is installed before beginning. The audio models load on first use, which can take longer while weights are downloaded and warmed up.
+For local mode, first start Ollama on the Mac and the authenticated inference service described below. The Pi checks that the service is reachable and that the configured Ollama model is installed before beginning. During the invocation, the local service pre-warms rehearsal synthesis and loads both TTS models. On first use, their weights may still need to download; prefetch the selected model below to avoid that delay.
 
 Start it before seekers arrive; the standby prompt appears on the panel. A double press begins the invocation. Before starting, a long press (`i` or `p`) toggles between Japanese and English; `LANGUAGE_OVERRIDE` chooses the starting language, defaulting to Japanese. When a ritual ends, the installation returns to standby and waits for another double press. During a ritual, a long press breaks it and returns to standby. `Ctrl-C` stops the program (so does `kill`, or closing the terminal), clearing any ritual first and then the panel, which takes about ten seconds. A voice clone that a crash or power cut left behind is deleted at the next start.
 
@@ -146,7 +146,7 @@ Start it before seekers arrive; the standby prompt appears on the panel. A doubl
 | --------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `e`       | double tap | At standby, begin the invocation; during the ritual, end the prayer, hasten arrival, begin dialogue, or take leave           |
 | `i` / `p` | long press | At standby, toggle the language; during a ritual, break it and return to standby                                             |
-| `o`       | single tap | During the prayer, advance the invocation; in rehearsal and dialogue, start or stop recording; ignored while a voice answers |
+| `o`       | single tap | During rehearsal and dialogue, start or stop recording; ignored during the one-page prayer and while a voice answers |
 
 For the PiSugar button, set each custom tap's shell in the PiSugar web UI (port 8421):
 
@@ -171,7 +171,7 @@ cd echo_server
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 # Prefetch the cloned-voice model before the first session:
-python -c "from huggingface_hub import snapshot_download; snapshot_download('mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16')"
+python -c "from huggingface_hub import snapshot_download; snapshot_download('mlx-community/Qwen3-TTS-12Hz-0.6B-Base-8bit')"
 # Optional cloned-voice alternative; see the streaming caveat below:
 # set LOCAL_TTS_MODEL=mlx-community/chatterbox-4bit in .env, then prefetch it:
 # python -c "from huggingface_hub import snapshot_download; snapshot_download('mlx-community/chatterbox-4bit')"
@@ -183,7 +183,7 @@ python server.py --devices      # find the speakers, for ECHO_OUTPUTS
 python server.py
 ```
 
-The local service uses `LOCAL_AI_KEY` and listens on port `LOCAL_AI_PORT` (8766) on the Apple Silicon Mac. By default, it serves Qwen3-TTS Base 1.7B in BF16 for the seeker's cloned voice, Qwen3-TTS CustomVoice 0.6B in 8-bit for rehearsal, and Qwen3-ASR 0.6B for transcription. Cloned speech streams in 0.5-second chunks; rehearsal uses Qwen's two-second default. The optional `mlx-community/chatterbox-4bit` cloned-voice model supports Japanese and English, but its MLX implementation does not stream: playback waits for the full utterance to finish generating. Set `LOCAL_TTS_MODEL` to that model ID to try it. Ollama serves Qwen3 14B for text; the ASR model is a separate task-specific model rather than reusing the text model. The live listener periodically re-transcribes the growing utterance for partial text and runs a final pass when the seeker stops, so cut-in latency depends on model speed and is not native streaming ASR.
+The local service uses `LOCAL_AI_KEY` and listens on port `LOCAL_AI_PORT` (8766) on the Apple Silicon Mac. By default, it serves Qwen3-TTS Base 0.6B in 8-bit for the seeker's cloned voice, Qwen3-TTS CustomVoice 0.6B in 8-bit for rehearsal, and Qwen3-ASR 0.6B for transcription. Cloned speech streams in 0.5-second chunks; rehearsal uses Qwen's two-second default. The invocation gives Qwen a short, single-page reference of about 15 seconds with its transcript. The optional `mlx-community/chatterbox-4bit` cloned-voice model supports Japanese and English, but its MLX implementation does not stream: playback waits for the full utterance to finish generating. Set `LOCAL_TTS_MODEL` to that model ID to try it. Ollama serves Qwen3 14B for text; the ASR model is a separate task-specific model rather than reusing the text model. The live listener periodically re-transcribes the growing utterance for partial text and runs a final pass when the seeker stops, so cut-in latency depends on model speed and is not native streaming ASR.
 
 On the M2 Max (32 GB), three warm 1.7B BF16 cloned-speech trials with 0.5-second chunks had a median 0.31 seconds to first audio and 3.31 seconds total, versus 0.91 seconds and 3.27 seconds with the two-second default. Output duration varied between trials, so total times are indicative rather than a strict quality or throughput comparison. These timings use a locally synthesized Kyoko reference and measure speed, not subjective clone quality.
 

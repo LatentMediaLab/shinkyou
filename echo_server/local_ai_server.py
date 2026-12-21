@@ -29,7 +29,7 @@ load_dotenv(os.path.join(ROOT, ".env"))
 PORT = int(os.getenv("LOCAL_AI_PORT", "8766"))
 API_KEY = os.getenv("LOCAL_AI_KEY", "")
 TTS_MODEL_ID = os.getenv(
-    "LOCAL_TTS_MODEL", "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16"
+    "LOCAL_TTS_MODEL", "mlx-community/Qwen3-TTS-12Hz-0.6B-Base-8bit"
 )
 REHEARSAL_MODEL_ID = os.getenv(
     "LOCAL_REHEARSAL_MODEL", "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit"
