@@ -691,7 +691,11 @@ def await_start(display: Display, language: str) -> str:
         "\nThe installation is at rest...\n"
         "  e / double tap: begin the invocation\n"
         "  i / long press: switch Japanese / English\n"
-        "  q: the attendant ends an active ritual\n"
+        "\nPiSugar button mappings:\n"
+        "  single tap -> o: speak/stop during rehearsal or dialogue\n"
+        "  double tap -> e: action depends on the ritual stage\n"
+        "  long press -> i: switch language here; break an active ritual\n"
+        "Keyboard only: q ends an active ritual; it is not a button mapping.\n"
     )
     while True:
         Panel(
