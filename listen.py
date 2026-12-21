@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import io
+import os
 import threading
+import time
 
 import numpy as np
 import soundfile as sf
@@ -16,13 +19,18 @@ from elevenlabs import RealtimeEvents
 from elevenlabs.client import ElevenLabs
 from elevenlabs.realtime.scribe import AudioFormat, CommitStrategy
 
+from local_ai import LocalAIClient
 from voice import with_retry
 
+ListenClient = ElevenLabs | LocalAIClient
 MODEL_ID = "scribe_v2_realtime"
+AUDIO_BACKEND = os.getenv("AUDIO_BACKEND", "local").lower()
+ASR_BACKEND = os.getenv("ASR_BACKEND", AUDIO_BACKEND).lower()
 # For a finished recording, when the living ear could not be had.
 BATCH_MODEL_ID = "scribe_v2"
 BATCH_TIMEOUT_SECS = 30
 CONNECT_TRIES = 3
+PARTIAL_INTERVAL_SECS = 1.0
 
 FORMATS = {16000: AudioFormat.PCM_16000, 44100: AudioFormat.PCM_44100}
 
@@ -30,7 +38,7 @@ _COMMIT = object()
 _CLOSE = object()
 
 
-class Listener:
+class _ElevenLabsListener:
     """
     Hears one utterance as it is spoken. Feed it the microphone (send), ask what
     has been heard so far (heard), and when the seeker is silent, finish() gives
@@ -149,7 +157,9 @@ class Listener:
             self.loop.call_soon(self.loop.stop)
 
 
-def transcribe(client: ElevenLabs, wav_path: str, language: str | None = None) -> str:
+def transcribe(
+    client: ElevenLabs | LocalAIClient, wav_path: str, language: str | None = None
+) -> str:
     """
     A finished recording, heard whole: when the living ear failed, and for
     debug.wav. If the configured tongue yields nothing (a seeker who prays in
@@ -158,6 +168,15 @@ def transcribe(client: ElevenLabs, wav_path: str, language: str | None = None) -
     """
     with open(wav_path, "rb") as f:
         audio = f.read()
+    if isinstance(client, LocalAIClient):
+        try:
+            text = client.transcribe(audio, language)
+            if not text and language:
+                return client.transcribe(audio, None)
+            return text
+        except Exception as e:
+            print(f"  [the local words could not be heard — {type(e).__name__}: {e}]")
+            return ""
     kwargs = {"language_code": language} if language else {}
     try:
         result = with_retry(
@@ -180,3 +199,143 @@ def transcribe(client: ElevenLabs, wav_path: str, language: str | None = None) -
         if language:
             return transcribe(client, wav_path, language=None)
     return text
+
+
+class _LocalListener:
+    """Local ASR with throttled rolling partials and a final full-utterance pass."""
+
+    def __init__(
+        self, client: LocalAIClient, language: str, context: str = "", rate: int = 16000
+    ) -> None:
+        self.client = client
+        self.language = language
+        self.context = context[-2000:]
+        self.rate = rate
+        self.partial = ""
+        self.final: str | None = None
+        self.failed = False
+        self.closing = False
+        self.audio = bytearray()
+        self.lock = threading.Lock()
+        self.busy = False
+        self.last_request = time.monotonic()
+        self.completed = threading.Event()
+
+    @property
+    def heard(self) -> str:
+        return self.final if self.final is not None else self.partial
+
+    @staticmethod
+    def _wav(pcm: bytes, rate: int) -> bytes:
+        samples = np.frombuffer(pcm, dtype="<i2")
+        buffer = io.BytesIO()
+        sf.write(buffer, samples, rate, format="WAV", subtype="PCM_16")
+        return buffer.getvalue()
+
+    def send(self, pcm: bytes) -> None:
+        with self.lock:
+            if self.closing or self.failed:
+                return
+            self.audio.extend(pcm)
+            now = time.monotonic()
+            if self.busy or now - self.last_request < PARTIAL_INTERVAL_SECS:
+                return
+            self.busy = True
+            self.completed.clear()
+            snapshot = bytes(self.audio)
+            self.last_request = now
+        threading.Thread(
+            target=self._transcribe_partial, args=(snapshot,), daemon=True
+        ).start()
+
+    def _transcribe_partial(self, pcm: bytes) -> None:
+        try:
+            text = self.client.transcribe(self._wav(pcm, self.rate), self.language)
+            with self.lock:
+                if text:
+                    self.partial = text
+        except Exception as e:
+            with self.lock:
+                self.failed = True
+            print(f"  [the local live ear failed — {type(e).__name__}: {e}]")
+        finally:
+            with self.lock:
+                self.busy = False
+                self.completed.set()
+
+    def finish(self, timeout: float = 30.0) -> str:
+        with self.lock:
+            self.closing = True
+            busy = self.busy
+        if busy and not self.completed.wait(timeout):
+            print("  [the local live ear did not finish in time; using its latest words]")
+            return self.heard
+        with self.lock:
+            audio = bytes(self.audio)
+            failed = self.failed
+        if not audio or failed:
+            return self.heard
+        try:
+            text = self.client.transcribe(self._wav(audio, self.rate), self.language)
+            with self.lock:
+                self.final = text or self.partial
+        except Exception as e:
+            with self.lock:
+                self.failed = True
+            print(f"  [the local final transcript failed — {type(e).__name__}: {e}]")
+        return self.heard
+
+    def close(self) -> None:
+        with self.lock:
+            self.closing = True
+
+
+class Listener:
+    """Keep the live-ASR interface stable while selecting a local or hosted ear."""
+
+    def __init__(
+        self,
+        client: ElevenLabs | LocalAIClient,
+        language: str,
+        context: str = "",
+        rate: int = 16000,
+    ) -> None:
+        backend = ASR_BACKEND
+        if backend == "local":
+            if not isinstance(client, LocalAIClient):
+                raise TypeError("ASR_BACKEND=local requires LocalAIClient")
+            self.implementation = _LocalListener(client, language, context, rate)
+        elif backend == "elevenlabs":
+            if not isinstance(client, ElevenLabs):
+                raise TypeError("ASR_BACKEND=elevenlabs requires ElevenLabs")
+            self.implementation = _ElevenLabsListener(client, language, context, rate)
+        else:
+            raise RuntimeError("ASR_BACKEND must be 'local' or 'elevenlabs'")
+
+    @property
+    def heard(self) -> str:
+        return self.implementation.heard
+
+    @property
+    def failed(self) -> bool:
+        return self.implementation.failed
+
+    def send(self, pcm: bytes) -> None:
+        self.implementation.send(pcm)
+
+    def finish(self, timeout: float = 30.0) -> str:
+        return self.implementation.finish(timeout)
+
+    def close(self) -> None:
+        self.implementation.close()
+
+
+def make_client() -> ListenClient:
+    if ASR_BACKEND == "local":
+        return LocalAIClient()
+    if ASR_BACKEND != "elevenlabs":
+        raise RuntimeError("ASR_BACKEND must be 'local' or 'elevenlabs'")
+    key = os.environ.get("ELEVENLABS_API_KEY")
+    if not key:
+        raise RuntimeError("ELEVENLABS_API_KEY is not set — see .env")
+    return ElevenLabs(api_key=key)

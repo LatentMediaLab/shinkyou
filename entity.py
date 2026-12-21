@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 import anthropic
 
 from display import BUDGET_CJK_CHARS, BUDGET_WORDS, fits, too_wide
+from model_clients import QwenChatClient
 from prompts import (
     ASK_NO_MORE,
     GREETED,
@@ -29,7 +30,13 @@ from prompts import (
     build_system_prompt,
 )
 
-MODEL = os.getenv("ENTITY_MODEL", "claude-haiku-5-5")
+ENTITY_BACKEND = os.getenv("ENTITY_BACKEND", "local").lower()
+MODEL = (
+    os.getenv("LOCAL_LLM_MODEL", "qwen3:14b")
+    if ENTITY_BACKEND == "local"
+    else os.getenv("ENTITY_MODEL", "claude-haiku-5-5")
+)
+MindClient = anthropic.Anthropic | QwenChatClient
 
 # Haiku answers without thinking: a few sentences gain nothing from it, and every
 # second counts beside the panel's twenty. Models that must think do so at the
@@ -107,15 +114,21 @@ META_RE = re.compile(
 QUOTES = {'"': '"', "“": "”", "「": "」", "『": "』"}
 
 
-def make_client() -> anthropic.Anthropic:
+def make_client() -> MindClient:
+    if ENTITY_BACKEND == "local":
+        return QwenChatClient()
+    if ENTITY_BACKEND != "anthropic":
+        raise RuntimeError("ENTITY_BACKEND must be 'local' or 'anthropic'")
     if not os.environ.get("ANTHROPIC_API_KEY"):
         raise RuntimeError("ANTHROPIC_API_KEY is not set — see .env")
     # Five tries ride out a short loss of the network.
     return anthropic.Anthropic(max_retries=5)
 
 
-def generate(client: anthropic.Anthropic, system: str, history: list[dict], max_tokens: int) -> str:
+def generate(client: MindClient, system: str, history: list[dict], max_tokens: int) -> str:
     # One reply from the mind beneath. A refusal comes back empty.
+    if isinstance(client, QwenChatClient):
+        return client.generate(system, history, max_tokens)
     if MODEL.startswith(NO_THINKING_MODELS):
         options = {"thinking": {"type": "disabled"}}
     else:
@@ -161,7 +174,7 @@ def length_instruction(question: str, language: str) -> tuple[str, int]:
     return f"no more than {budget} words", min(600, budget * 4 + 80)
 
 
-def harms_touched(client: anthropic.Anthropic, prayer_text: str, history: list[dict]) -> list[str]:
+def harms_touched(client: MindClient, prayer_text: str, history: list[dict]) -> list[str]:
     # Which of LIMITS the seeker's words touch. If the reading fails, none: the
     # system prompt still names the limit, only briefly.
     said = "\n".join(
@@ -194,7 +207,7 @@ def asks_once(text: str) -> bool:
     return not SECOND_QUESTION_RE.search(last) and "か、" not in last
 
 
-def speaks_as_entity(client: anthropic.Anthropic, answer: str) -> bool:
+def speaks_as_entity(client: MindClient, answer: str) -> bool:
     # VOICE_CHECK's judgement. If it cannot be had, the answer stands: the marks of
     # BREAK_RE have already been sought in it.
     try:
@@ -213,7 +226,7 @@ def limit_instruction(harms: list[str]) -> str:
 
 
 def entity_answers(
-    client: anthropic.Anthropic,
+    client: MindClient,
     history: list[dict],
     question: str,
     prayer_text: str,
@@ -307,7 +320,7 @@ def entity_answers(
 
 
 def rehearsal_answer(
-    client: anthropic.Anthropic,
+    client: MindClient,
     history: list[dict],
     question: str,
     language: str,
@@ -334,7 +347,7 @@ def rehearsal_answer(
 
 
 def idle_response(
-    client: anthropic.Anthropic,
+    client: MindClient,
     history: list[dict],
     prayer_text: str,
     language: str,
@@ -364,7 +377,7 @@ def format_inscription(text: str) -> str:
     return "\n".join(line for line in lines if line)
 
 
-def inscribe(client: anthropic.Anthropic, utterance: str, language: str = "en") -> str:
+def inscribe(client: MindClient, utterance: str, language: str = "en") -> str:
     """
     The verse the panel bears while utterance is spoken. An English line too wide
     to stand whole becomes a stanza of its own, so it still reads as one line. If

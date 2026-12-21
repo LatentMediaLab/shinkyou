@@ -5,3 +5,7 @@ python-dotenv
 numpy
 scipy
 sounddevice
+httpx
+fastapi
+uvicorn
+mlx-audio

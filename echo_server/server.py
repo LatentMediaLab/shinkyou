@@ -25,16 +25,22 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from dotenv import load_dotenv
 
 # One .env for the Pi and the Mac, at the root of the project.
-load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+load_dotenv(os.path.join(ROOT, ".env"))
+sys.path.insert(0, ROOT)
 
-import anthropic
 import sounddevice as sd
-from elevenlabs.client import ElevenLabs
 
 import echoes
+import entity
+import voice
 
 PORT = int(os.getenv("ECHO_PORT", "8765"))
 END_FADE_SECS = 2.0
+LOCAL_AI_PORT = int(os.getenv("LOCAL_AI_PORT", "8766"))
+LOCAL_AI_SERVER_URL = os.getenv(
+    "LOCAL_AI_SERVER_URL", f"http://127.0.0.1:{LOCAL_AI_PORT}"
+)
 
 
 class Session:
@@ -55,8 +61,8 @@ class Session:
 
 class Echo:
     def __init__(self) -> None:
-        self.claude = anthropic.Anthropic()
-        self.eleven = ElevenLabs(api_key=os.environ["ELEVENLABS_API_KEY"])
+        self.mind = entity.make_client()
+        self.speaker = voice.make_client(base_url=LOCAL_AI_SERVER_URL)
         self.lock = threading.Lock()
         self.session: Session | None = None
         # The speakers stay open as long as the echo wakes, the cave beneath
@@ -80,11 +86,15 @@ class Echo:
         def make() -> None:
             # On a thread of its own: one echo may still be forming when the next comes.
             try:
-                fragments = echoes.shatter(self.claude, text, session.language)
+                fragments = echoes.shatter(self.mind, text, session.language)
                 echoes.note(f"echo shaped: {fragments[:60]!r}")
                 if session.closed.is_set():
                     return
-                audio = echoes.distort(echoes.speak(self.eleven, session.voice_id, fragments))
+                audio = echoes.distort(
+                    echoes.speak(
+                        self.speaker, session.voice_id, fragments, session.language
+                    )
+                )
                 # A ritual that ended while this was shaped does not hear it
                 if not session.closed.is_set():
                     session.player.feed(audio)

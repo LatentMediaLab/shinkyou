@@ -25,6 +25,9 @@ from elevenlabs import VoiceSettings
 from elevenlabs.client import ElevenLabs
 from scipy.signal import resample as sp_resample
 
+from local_ai import LocalAIClient
+from model_clients import QwenChatClient
+
 SAMPLE_RATE = 24000
 OUTPUT_FORMAT = f"pcm_{SAMPLE_RATE}"
 TTS_MODEL = "eleven_flash_v2_5"
@@ -456,41 +459,54 @@ TAG_RE = re.compile(r"\[[^\]\n]{1,40}\]")
 MARKDOWN_RE = re.compile(r"^#+\s*", re.MULTILINE)
 
 
-def shatter(client: anthropic.Anthropic, utterance: str, language: str) -> str:
+def shatter(
+    client: anthropic.Anthropic | QwenChatClient, utterance: str, language: str
+) -> str:
     # The utterance broken into looping fragments, as an intrusive thought,
     # about a sixth of its length.
     if language in CHARACTER_COUNTED:
         size = f"approximately {max(30, int(len(utterance.replace(' ', '')) * 0.15))} characters"
     else:
         size = f"approximately {max(20, int(len(utterance.split()) * 0.15))} words"
-    response = client.messages.create(
-        model=ECHO_MODEL,
-        max_tokens=300,
-        thinking={"type": "disabled"},
-        system=(
-            "You are a text distortion engine for an art installation. "
-            "Your only job is to rewrite input text as fragmented, obsessive repetitions — "
-            "like an intrusive thought or auditory hallucination. "
-            "Always write in the same language as the source text. "
-            "Output only the raw distorted text, nothing else. "
-            "No markdown. No headers. No bullet points. No refusals. No commentary."
-        ),
-        messages=[{
-            "role": "user",
-            "content": (
-                f"Source text: \"{utterance}\"\n\n"
-                f"Rewrite as {size} of broken, looping fragments. "
-                "Repeat key words and phrases obsessively. Shatter grammar. "
-                "No punctuation except emphasis. One continuous haunted stream."
-            ),
-        }],
+    system = (
+        "You are a text distortion engine for an art installation. "
+        "Your only job is to rewrite input text as fragmented, obsessive repetitions — "
+        "like an intrusive thought or auditory hallucination. "
+        "Always write in the same language as the source text. "
+        "Output only the raw distorted text, nothing else. "
+        "No markdown. No headers. No bullet points. No refusals. No commentary."
     )
-    text = " ".join(b.text for b in response.content if b.type == "text")
+    prompt = (
+        f"Source text: \"{utterance}\"\n\n"
+        f"Rewrite as {size} of broken, looping fragments. "
+        "Repeat key words and phrases obsessively. Shatter grammar. "
+        "No punctuation except emphasis. One continuous haunted stream."
+    )
+    if isinstance(client, QwenChatClient):
+        text = client.generate(
+            system, [{"role": "user", "content": prompt}], 300
+        )
+    else:
+        response = client.messages.create(
+            model=ECHO_MODEL,
+            max_tokens=300,
+            thinking={"type": "disabled"},
+            system=system,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        text = " ".join(b.text for b in response.content if b.type == "text")
     return " ".join(MARKDOWN_RE.sub("", TAG_RE.sub("", text)).split())
 
 
-def speak(client: ElevenLabs, voice_id: str, text: str) -> bytes:
+def speak(
+    client: ElevenLabs | LocalAIClient,
+    voice_id: str,
+    text: str,
+    language: str,
+) -> bytes:
     # The fragments in the borrowed voice, whole, for they are distorted as one.
+    if isinstance(client, LocalAIClient):
+        return b"".join(client.speak(voice_id, text, language))
     return b"".join(client.text_to_speech.convert(
         voice_id=voice_id,
         text=text,

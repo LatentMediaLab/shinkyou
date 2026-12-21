@@ -17,13 +17,21 @@ from elevenlabs import VoiceSettings
 from elevenlabs.client import ElevenLabs
 
 from audio import PLAYBACK_RATE
+from local_ai import LocalAIClient
 
+VoiceClient = ElevenLabs | LocalAIClient
 MODEL_ID = "eleven_flash_v2_5"
 OUTPUT_FORMAT = f"pcm_{PLAYBACK_RATE}"
+AUDIO_BACKEND = os.getenv("AUDIO_BACKEND", "local").lower()
+VOICE_BACKEND = os.getenv("VOICE_BACKEND", AUDIO_BACKEND).lower()
 # Every voice this work borrows bears this name, so none can be left behind.
 CLONE_NAME = "divineMedium_entity"
 # A stock voice used only for the button rehearsal, before the Entity appears.
-REHEARSAL_VOICE_ID = os.getenv("REHEARSAL_VOICE_ID", "MwQXU20wCONBtEfjFukj")
+REHEARSAL_VOICE_ID = (
+    "rehearsal"
+    if VOICE_BACKEND == "local"
+    else os.getenv("REHEARSAL_VOICE_ID", "MwQXU20wCONBtEfjFukj")
+)
 
 # Steady and clear; the reverse reverb at playback is its only adornment.
 VOICE_SETTINGS = VoiceSettings(
@@ -51,19 +59,29 @@ def with_retry(fn: Callable[[], Any], label: str, tries: int = 4) -> Any:
             time.sleep(wait)
 
 
-def make_client() -> ElevenLabs:
-    # ElevenLabs is the Entity's ear as well as its voice, and cannot be done without.
+def make_client(base_url: str | None = None) -> ElevenLabs | LocalAIClient:
+    if VOICE_BACKEND == "local":
+        return LocalAIClient(base_url=base_url)
+    if VOICE_BACKEND != "elevenlabs":
+        raise RuntimeError("VOICE_BACKEND must be 'local' or 'elevenlabs'")
+    # The hosted voice remains available for direct A/B comparison.
     key = os.environ.get("ELEVENLABS_API_KEY")
     if not key:
         raise RuntimeError("ELEVENLABS_API_KEY is not set — see .env")
     return ElevenLabs(api_key=key)
 
 
-def borrow_voice(client: ElevenLabs, prayer_wav: str) -> str:
+def borrow_voice(
+    client: ElevenLabs | LocalAIClient, prayer_wav: str, prayer_text: str
+) -> str:
     # The seeker's voice, learned from their prayer. Returns its id.
     print("  [The voice is being borrowed...]")
     with open(prayer_wav, "rb") as f:
         audio = f.read()
+    if isinstance(client, LocalAIClient):
+        voice_id = client.upload_voice(audio, prayer_text)
+        print("  [The voice is borrowed locally.]")
+        return voice_id
     # labels must be given: left out, the SDK sends a placeholder the API refuses.
     voice = with_retry(
         lambda: client.voices.ivc.create(
@@ -77,7 +95,15 @@ def borrow_voice(client: ElevenLabs, prayer_wav: str) -> str:
     return voice.voice_id
 
 
-def speak(client: ElevenLabs, voice_id: str, text: str) -> Iterator[bytes]:
+def speak(
+    client: ElevenLabs | LocalAIClient,
+    voice_id: str,
+    text: str,
+    language: str = "ja",
+) -> Iterator[bytes]:
+    if isinstance(client, LocalAIClient):
+        yield from client.speak(voice_id, text, language)
+        return
     # text in the borrowed voice, as raw PCM, flowing as it is made: the first
     # breath comes in about 0.3 s. A connection lost before it is tried again.
     def first_breath() -> tuple[bytes, Iterator[bytes]]:
@@ -95,18 +121,28 @@ def speak(client: ElevenLabs, voice_id: str, text: str) -> Iterator[bytes]:
     yield from rest
 
 
-def release_voice(client: ElevenLabs, voice_id: str) -> None:
+def release_voice(client: ElevenLabs | LocalAIClient, voice_id: str) -> None:
     # The voice is given back: deleted.
     try:
+        if isinstance(client, LocalAIClient):
+            client.delete_voice(voice_id)
+            print("  [The local voice is returned.]")
+            return
         with_retry(lambda: client.voices.delete(voice_id), "delete")
         print("  [The voice is returned.]")
     except Exception as e:
         print(f"  [the voice could not be returned ({voice_id}): {e}]")
 
 
-def release_lingering_voices(client: ElevenLabs) -> None:
+def release_lingering_voices(client: ElevenLabs | LocalAIClient) -> None:
     # Voices a crash or a power cut kept from being returned. Called at waking,
     # when no ritual holds any of them.
+    if isinstance(client, LocalAIClient):
+        try:
+            client.clear_voices()
+        except Exception as e:
+            print(f"  [lingering local voices could not be cleared: {type(e).__name__}: {e}]")
+        return
     try:
         lingering = [
             v.voice_id

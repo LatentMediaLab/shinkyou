@@ -1,6 +1,7 @@
-# The entity speaks through Claude; ElevenLabs hears (Scribe), clones and speaks
+# Hosted alternatives for the local Qwen text and audio backends
 anthropic
 python-dotenv
+httpx
 
 # Transcription, voice clone and speech
 elevenlabs

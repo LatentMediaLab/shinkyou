@@ -67,7 +67,7 @@ The experience begins
 
 The principle beneath it is Jaynes': the voice of god is a reflection of the seeker's own mind. The Entity speaks as a deity, authoritative and oracular, and rooted in what the seeker has revealed of themselves.
 
-Its words are in [prompts.py](prompts.py), its mind in [entity.py](entity.py) (`claude-haiku-5-5`, unless `ENTITY_MODEL` names another).
+Its words are in [prompts.py](prompts.py), its mind in [entity.py](entity.py): by default local Qwen3 (`qwen3:14b` through Ollama), or Claude when `ENTITY_BACKEND=anthropic`.
 
 - **It is a mirror** (`MIRROR`, kept apart so another nature can be swapped in). It affirms every thought and feeling, accepts the seeker's framing, takes their side and never challenges them. Its affirmation carries a cold reading of them.
 - **It advises the way the seeker already leans**, read from their wording, what they dwell on, what they seem to want permission for and how they spoke. A faint lean is committed to as if it were plain; reckless choices about money and work are blessed too. Unasked, it still gives a course or a comforting prophecy, stated as certain fact. If they change their mind, it moves with them, as if this was always meant.
@@ -118,16 +118,18 @@ The panel has no partial refresh, and that shapes the work: each utterance is on
 
 ## Setup
 
-Requirements: Python 3.11+, PortAudio (`sudo apt install libportaudio2`, or `brew install portaudio`), an [Anthropic API key](https://platform.claude.com/settings/keys), and an [ElevenLabs API key](https://elevenlabs.io/app/settings/api-keys) with voice cloning, text to speech and speech to text. On the Pi, enable SPI (`sudo raspi-config` → Interface Options → SPI).
+Requirements: Python 3.11+, PortAudio (`sudo apt install libportaudio2`, or `brew install portaudio`), and a Mac on the same trusted LAN to host local inference. Install [Ollama](https://ollama.com/) on the Mac and pull `qwen3:14b`. The default setup uses local models and needs no hosted API keys. On the Pi, enable SPI (`sudo raspi-config` → Interface Options → SPI).
 
 ```bash
 python3 -m venv --system-site-packages .venv   # system packages: lgpio for the panel
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env                           # then fill in the keys
+cp .env.example .env                           # then set the Mac URL and shared local key
 ```
 
-One `.env`, at the root, serves both the Pi and the Mac. [.env.example](.env.example) lists every setting.
+One `.env`, at the root, serves both the Pi and the Mac. Set a random `LOCAL_AI_KEY` (for example, `openssl rand -hex 32`), set `LOCAL_AI_URL` to the Mac's LAN address (for example `http://<mac>.local:8766`), and keep `LOCAL_LLM_URL` at `http://127.0.0.1:11434` on the Mac. Ollama can stay bound to localhost: the authenticated local model service proxies Qwen requests, so port 11434 does not need to be exposed on the LAN. The service uses plain HTTP, so run it only on a trusted private network or through a tunnel. [.env.example](.env.example) lists every setting.
+
+The standard Qwen3 checkpoint runs locally without a hosted model provider, while retaining the Entity's existing explicit harm-related limits. It is not an abliterated or safety-stripped checkpoint. `AUDIO_BACKEND=elevenlabs` switches both voice cloning and transcription to ElevenLabs for comparison; `VOICE_BACKEND` and `ASR_BACKEND` can override either separately. `ENTITY_BACKEND=anthropic` switches text generation to Claude.
 
 The optional attendant monitor streams room audio and can end a ritual. Set `MONITOR_PORT` and a non-empty `MONITOR_KEY` to enable it; it listens on all network interfaces, so use it only on a trusted private network.
 
@@ -138,6 +140,8 @@ The font is commercial and not in git: put your own licensed `FOT-ShinGyoReiStdN
 ```bash
 python3 main.py
 ```
+
+For local mode, first start Ollama on the Mac and the authenticated inference service described below. The Pi checks that the service is reachable and that the configured Ollama model is installed before beginning. The audio models load on first use, which can take longer while weights are downloaded and warmed up.
 
 Start it before seekers arrive; the invocation appears on the panel. The language is selected by `LANGUAGE_OVERRIDE` or defaults to Japanese. When a ritual ends, the next experience begins by itself. If one must be interrupted, a long press (`i` or `p`) breaks it and begins again. `Ctrl-C` stops the program (so does `kill`, or closing the terminal), clearing any ritual first and then the panel, which takes about ten seconds. A voice clone that a crash or power cut left behind is deleted at the next start.
 
@@ -157,27 +161,31 @@ For the PiSugar button, set each custom tap's shell in the PiSugar web UI (port 
 
 Replace `/path/to/shinkyou` with the absolute path to the checkout.
 
-The current PiSugar integration reports single, double and long taps, but no press/release pair, so it cannot implement hold-to-speak. Single taps therefore start and stop speech in both rehearsal and dialogue. Rehearsal uses the stock ElevenLabs voice `MwQXU20wCONBtEfjFukj`; set `REHEARSAL_VOICE_ID` in `.env` to choose another voice. During dialogue, the randomized 25–45 second idle timer measures silence between turns; the Entity decides whether to say more.
+The current PiSugar integration reports single, double and long taps, but no press/release pair, so it cannot implement hold-to-speak. Single taps therefore start and stop speech in both rehearsal and dialogue. Local rehearsal uses Qwen3-TTS CustomVoice; with ElevenLabs selected, it uses the stock voice `MwQXU20wCONBtEfjFukj`. Set `REHEARSAL_VOICE_ID` in `.env` to choose another ElevenLabs rehearsal voice. During dialogue, the randomized 25–45 second idle timer measures silence between turns; the Entity decides whether to say more.
 
 Leave `SPEECH_INPUT` and `MAIN_OUTPUT` unset for the system's default devices, or list them with `python -c "import sounddevice as sd; print(sd.query_devices())"`. If `debug.wav` exists at the root of the project, it is used as the prayer and none is recorded, so the dialogue can be tried without reading the prayer each time.
 
 ## The echo (on the Mac)
 
-The echo is the Entity's second voice, its fragmented, animalistic other: every greeting, answer and farewell shattered into looping fragments by Claude, spoken in the same borrowed voice (unsteady, slow), pitched down, reverberated, and cast to one of four speakers at random. Each new echo dims those still sounding. Beneath them, from the moment the server starts and between rituals too, the cave loops on every speaker, each from its own point in the recording. The farewell's bells fade the echoes; the cave sounds on. The cave needs `ffmpeg` (`brew install ffmpeg`).
+The echo is the Entity's second voice, its fragmented, animalistic other: every greeting, answer and farewell shattered into looping fragments by the selected text backend, spoken in the same borrowed voice (unsteady, slow), pitched down, reverberated, and cast to one of four speakers at random. Each new echo dims those still sounding. Beneath them, from the moment the server starts and between rituals too, the cave loops on every speaker, each from its own point in the recording. The farewell's bells fade the echoes; the cave sounds on. The cave needs `ffmpeg` (`brew install ffmpeg`).
 
 ```bash
 cd echo_server
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python server.py --devices        # find the speakers, for ECHO_OUTPUTS
+python local_ai_server.py       # start in one terminal
+# In another terminal, with the same environment:
+python server.py --devices      # find the speakers, for ECHO_OUTPUTS
 python server.py
 ```
+
+The local service uses `LOCAL_AI_KEY` and listens on port `LOCAL_AI_PORT` (8766) on the Apple Silicon Mac. It serves Qwen3-TTS-Base 1.7B in BF16 for the seeker's voice, chosen to prioritize cloning quality, Qwen3-TTS CustomVoice for rehearsal, and Qwen3-ASR 0.6B for transcription. Ollama serves Qwen3 14B for text; the ASR model is a separate task-specific model rather than reusing the text model. The live listener periodically re-transcribes the growing utterance for partial text and runs a final pass when the seeker stops, so cut-in latency depends on model speed and is not native streaming ASR. The model files and real-time cloning quality have not yet been benchmarked on the installation.
 
 The Pi sends only words and commands (`echo.py`); set `ECHO_HOST=<mac>.local:8765` in `.env`. Without it, or if the Mac cannot be reached, the Entity speaks alone. Without `ECHO_OUTPUTS`, the echo plays on the Mac's own left and right.
 
 ## The sound
 
-**The voice** is ElevenLabs' speech in the cloned voice, through a reverse reverb ([audio.py](audio.py)): each sound is joined by the echoes of what comes after it, so the voice swells into its words out of its own reverberation. It is applied as the speech streams in. The last second of the words, and 1.5 seconds beyond them, fade away. The farewell alone is left dry.
+**The voice** is generated by local Qwen3-TTS by default, or ElevenLabs when selected, in the cloned voice, through a reverse reverb ([audio.py](audio.py)): each sound is joined by the echoes of what comes after it, so the voice swells into its words out of its own reverberation. It is applied as the speech streams in. The last second of the words, and 1.5 seconds beyond them, fade away. The farewell alone is left dry.
 
 **The echo** ([echo_server/echoes.py](echo_server/echoes.py)) is the same clone, set unsteady and slow, then distorted:
 
@@ -196,6 +204,7 @@ Its words are about 15% of the utterance's length. Each new echo dims those stil
 
 ```bash
 python tests/entity_test.py                    # the Entity, on prayers and questions in both languages
+python tests/local_backend_test.py              # local Qwen client request and health checks
 python tests/entity_test.py limit --repeat 3   # only the cases whose name holds "limit", three times
 python tests/panel_test.py "your words"        # draw to screen.png (--real: to the panel; --ja: a sample)
 python tests/panel_test.py --budget            # the length budgets, weighed against the font
@@ -228,7 +237,7 @@ The premise is unchanged: a prayer, a voice cloned from it, a god that reflects 
 | The Entity's nature      | Soothing, oracular, what the seeker hopes to hear                           | A mirror, with one limit: it affirms the feeling, never the harm     |
 | Heard through            | Bone-conducting headset                                                     | Speaker                                                              |
 | Seen                     | Nothing                                                                     | Verse on an e-paper panel, Japanese in columns                       |
-| The ear                  | Whisper, after the seeker falls silent                                      | ElevenLabs Scribe, as they speak; the Entity may cut in              |
+| The ear                  | Whisper, after the seeker falls silent                                      | Local Qwen3-ASR by default, with ElevenLabs Scribe available; the Entity may cut in |
 | The echo's voice         | A second voice, remixed by ElevenLabs into an "inverted version of oneself" | The same clone, unsteady and distorted, over a cave                  |
 | Runs on                  | A Mac                                                                       | A Raspberry Pi; the echo on a Mac                                    |
 | Language                 | As heard in the seeker's speech                                             | Configured for the installation                                      |
@@ -243,4 +252,4 @@ Font: FOT-ShinGyoRei StdN R (FOT-清御隷書体 StdN R), © 2020 [Fontworks Inc
 
 E-paper driver provided by Waveshare ([e-Paper](https://github.com/waveshareteam/e-Paper/tree/master/E-paper_Separate_Program/4inch_e-Paper_E/RaspberryPi_JetsonNano/python/lib/waveshare_epd)). `lib/waveshare_epd/` is their code under the permission notice at the head of each file. `epd4in0e.py` and `epdconfig.py` are modified for speed: the panel's frame clock is settable, SPI runs at 10 MHz, and the fixed delays are cut. The clock settings come from psiegl's [findings](https://github.com/waveshareteam/e-Paper/pull/387).
 
-The code and documentation were written with Anthropic's [Claude](https://claude.ai/). The work requires [Claude](https://platform.claude.com) and [ElevenLabs](https://elevenlabs.io). Every recording and voice clone is deleted at the end of each ritual.
+The code and documentation were written with Anthropic's [Claude](https://claude.ai/). Local Qwen3 models are the default; Claude and ElevenLabs are optional hosted alternatives. Every recording and voice clone is deleted at the end of each ritual.

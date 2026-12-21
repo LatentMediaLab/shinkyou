@@ -23,13 +23,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # Before the rest: they read their settings from the environment as they wake.
 load_dotenv(os.path.join(HERE, ".env"))
 
-import anthropic
 import numpy as np
-from elevenlabs.client import ElevenLabs
 
 import echo
 import entity
 import listen
+from local_ai import LocalAIClient
+from model_clients import QwenChatClient
 import monitor
 import plugs
 import tilt
@@ -107,11 +107,16 @@ def words_heard(text: str, language: str) -> int:
     return len(text.replace(" ", "")) if language in CHARACTER_COUNTED else len(text.split())
 
 
-def borrowed_voice(eleven: ElevenLabs | None, voice_id: str | None, text: str) -> Iterator[bytes] | None:
+def borrowed_voice(
+    speaker: voice.VoiceClient | None,
+    voice_id: str | None,
+    text: str,
+    language: str,
+) -> Iterator[bytes] | None:
     # text in the seeker's voice, as it flows; None when there is no voice to borrow.
-    if eleven is None or voice_id is None:
+    if speaker is None or voice_id is None:
         return None
-    return voice.speak(eleven, voice_id, text)
+    return voice.speak(speaker, voice_id, text, language)
 
 
 class Panel:
@@ -171,8 +176,8 @@ class Panel:
 
 def utter(
     display: Display,
-    mind: anthropic.Anthropic,
-    eleven: ElevenLabs | None,
+    mind: entity.MindClient,
+    speaker: voice.VoiceClient | None,
     voice_id: str | None,
     text: str,
     language: str,
@@ -197,7 +202,7 @@ def utter(
         echo.utter(text)
     sounding = threading.Thread(
         target=play_stream,
-        args=(borrowed_voice(eleven, voice_id, text), *stops),
+        args=(borrowed_voice(speaker, voice_id, text, language), *stops),
         kwargs={"bed": bed, "voice_offset_secs": voice_offset_secs, "reverb": reverb},
         daemon=True,
     )
@@ -229,19 +234,21 @@ class Ritual:
       depart    the last words, three bells, and the voice given back
 
     However it ends, clear() leaves no trace. Without ElevenLabs's voice, the
-    ritual goes on in words and bells alone.
+    ritual goes on in words and bells alone if no voice backend is available.
     """
 
     def __init__(
         self,
-        mind: anthropic.Anthropic,
-        eleven: ElevenLabs,
+        mind: entity.MindClient,
+        speaker: voice.VoiceClient,
+        ear: listen.ListenClient,
         display: Display,
         session: Session,
         language: str,
     ) -> None:
         self.mind = mind
-        self.eleven = eleven
+        self.speaker = speaker
+        self.ear = ear
         self.display = display
         self.session = session
         self.language = language
@@ -281,7 +288,7 @@ class Ritual:
         rehearsal = self.session.stage == REHEARSAL
         speaker = voice.REHEARSAL_VOICE_ID if rehearsal else self.voice_id
         kwargs.setdefault("reverb", not rehearsal)
-        utter(self.display, self.mind, self.eleven, speaker, text, self.language,
+        utter(self.display, self.mind, self.speaker, speaker, text, self.language,
               *stops, echo_enabled=not rehearsal, inscribe_verse=not rehearsal, **kwargs)
 
     def answer(self, question: str, history: list[dict] | None = None, **kwargs) -> str:
@@ -313,7 +320,7 @@ class Ritual:
             abide(self.session)
         self.session.stage = PRAYER
         print("\n  [The prayer is received. A double press ends it.]\n")
-        self.hearing = listen.Listener(self.eleven, self.language, rate=PRAYER_SAMPLE_RATE)
+        self.hearing = listen.Listener(self.ear, self.language, rate=PRAYER_SAMPLE_RATE)
         try:
             receive_prayer(self.session, PRAYER_WAV, hear=self.hearing.send)
         finally:
@@ -335,18 +342,30 @@ class Ritual:
         self.session.stage = ARRIVAL
         self.transition = Panel(self.display, prompts.RECEIVED[self.language], TRANSITION_STYLE,
                                 after=self.invitation, still=True)
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            borrowing = pool.submit(self.borrow_voice)
-            print("  [The prayer is heard...]")
-            try:
-                self.prayer_text = self.hearing.finish() if self.hearing is not None else ""
-                if not self.prayer_text:
-                    self.prayer_text = listen.transcribe(self.eleven, self.prayer_audio,
-                                                         language=self.language)
-            finally:
-                # Awaited even if the prayer is empty or the ritual broken, so a
-                # voice borrowed for nothing is still given back.
-                self.voice_id = borrowing.result()
+        print("  [The prayer is heard...]")
+        if voice.VOICE_BACKEND == "elevenlabs":
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                borrowing = pool.submit(self.borrow_voice, "")
+                try:
+                    self.prayer_text = (
+                        self.hearing.finish() if self.hearing is not None else ""
+                    )
+                    if not self.prayer_text:
+                        self.prayer_text = listen.transcribe(
+                            self.ear, self.prayer_audio, language=self.language
+                        )
+                finally:
+                    self.voice_id = borrowing.result()
+        else:
+            self.prayer_text = (
+                self.hearing.finish() if self.hearing is not None else ""
+            )
+            if not self.prayer_text:
+                self.prayer_text = listen.transcribe(
+                    self.ear, self.prayer_audio, language=self.language
+                )
+            if self.prayer_text:
+                self.voice_id = self.borrow_voice(self.prayer_text)
         abide(self.session)
         if not self.prayer_text:
             print("  (no words were found in the prayer)\n")
@@ -355,13 +374,16 @@ class Ritual:
         print(f"  [The prayer is heard. ({self.language}) — {self.manner or 'its manner unknown'}]\n")
         return True
 
-    def borrow_voice(self) -> str | None:
-        if self.eleven is None:
-            return None
+    def borrow_voice(self, prayer_text: str) -> str | None:
         try:
             started = time.monotonic()
-            compress_for_ivc(self.prayer_audio, PRAYER_UPLOAD_WAV)
-            borrowed = voice.borrow_voice(self.eleven, PRAYER_UPLOAD_WAV)
+            prayer_upload = self.prayer_audio
+            if voice.VOICE_BACKEND == "elevenlabs":
+                compress_for_ivc(self.prayer_audio, PRAYER_UPLOAD_WAV)
+                prayer_upload = PRAYER_UPLOAD_WAV
+            borrowed = voice.borrow_voice(
+                self.speaker, prayer_upload, prayer_text
+            )
             print(f"  [borrowed in {time.monotonic() - started:.1f}s]")
             return borrowed
         except Exception as e:
@@ -499,7 +521,7 @@ class Ritual:
         rehearsal ended or the idle timeout elapsed.
         """
         said = self.rehearsal_said if rehearsal else self.said
-        live = listen.Listener(self.eleven, self.language, context=" ".join(said))
+        live = listen.Listener(self.ear, self.language, context=" ".join(said))
         foreknowing = random.random() < FOREKNOW_CHANCE
         enough = random.randint(*FOREKNOW_AT[self.language in CHARACTER_COUNTED])
         cut = False
@@ -528,7 +550,9 @@ class Ritual:
         else:
             question = live.finish()
             if not question and not is_silent(QUESTION_WAV):
-                question = listen.transcribe(self.eleven, QUESTION_WAV, language=self.language)
+                question = listen.transcribe(
+                    self.ear, QUESTION_WAV, language=self.language
+                )
         os.remove(QUESTION_WAV)
         abide(self.session)
         # The living ear may begin with a stray mark from the silence before speech
@@ -576,8 +600,8 @@ class Ritual:
                 except Exception as e:
                     print(f"  [the panel failed: {e}]")
         echo.end()
-        if self.eleven is not None and self.voice_id is not None:
-            voice.release_voice(self.eleven, self.voice_id)
+        if self.voice_id is not None:
+            voice.release_voice(self.speaker, self.voice_id)
         for path in (PRAYER_WAV, PRAYER_UPLOAD_WAV, QUESTION_WAV):
             if os.path.exists(path):
                 os.remove(path)
@@ -587,13 +611,14 @@ class Ritual:
 
 
 def hold_ritual(
-    mind: anthropic.Anthropic,
-    eleven: ElevenLabs,
+    mind: entity.MindClient,
+    speaker: voice.VoiceClient,
+    ear: listen.ListenClient,
     display: Display,
     session: Session,
     language: str,
 ) -> None:
-    Ritual(mind, eleven, display, session, language).hold()
+    Ritual(mind, speaker, ear, display, session, language).hold()
 
 
 def keep_watch(session: Session, ritual: threading.Thread) -> None:
@@ -666,10 +691,27 @@ def main() -> None:
     for signum in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(signum, stop)
     mind = entity.make_client()
-    eleven = voice.make_client()
-    voice.release_lingering_voices(eleven)
+    speaker = voice.make_client()
+    ear = listen.make_client()
+    local_host = next(
+        (
+            client
+            for client in (mind, speaker, ear)
+            if isinstance(client, (QwenChatClient, LocalAIClient))
+        ),
+        None,
+    )
+    if local_host is not None:
+        print("  [checking the local model host]")
+        local_host.health()
+    voice.release_lingering_voices(speaker)
     plugs.at_rest()
-    print(f"  [the Entity: {entity.MODEL} · the ear: {listen.MODEL_ID}]")
+    ear_model = (
+        os.getenv("LOCAL_ASR_MODEL", "mlx-community/Qwen3-ASR-0.6B-8bit")
+        if listen.ASR_BACKEND == "local"
+        else listen.MODEL_ID
+    )
+    print(f"  [the Entity: {entity.MODEL} · the ear: {ear_model}]")
 
     language = DEFAULT_LANGUAGE
     with Display(clear_on_exit=True) as display, raw_keyboard(), button_pipe():
@@ -685,7 +727,9 @@ def main() -> None:
 
             session = Session()
             ritual = threading.Thread(
-                target=hold_ritual, args=(mind, eleven, display, session, language), daemon=True
+                target=hold_ritual,
+                args=(mind, speaker, ear, display, session, language),
+                daemon=True,
             )
             ritual.start()
             tilt.watch(session)
