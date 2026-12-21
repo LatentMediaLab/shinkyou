@@ -37,6 +37,7 @@ class Session:
     def __init__(self) -> None:
         self.stage = IDLE
         self.tap = threading.Event()     # pressed twice in the prayer: it is ended
+        self.next_prayer_page = threading.Event()
         self.end = threading.Event()     # pressed twice in the dialogue: the farewell
         self.begin = threading.Event()   # pressed twice in rehearsal: begin the dialogue
         self.speech_ready = threading.Event()  # waiting for a single press to speak

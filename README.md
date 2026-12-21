@@ -14,8 +14,8 @@ This is the second version of the work. Its predecessor remains on the [v1](http
 
 The installation runs as a pseudo-ritual.
 
-1. **The prayer.** The signed legal document is completed before the experience. The invocation appears: about half a minute of reading, the least a good voice clone can be made from, with every sound of the language in it. It asks nothing of the seeker, for few will say their question before a stranger. Recording begins only once it has finished drawing. A double press ends the prayer. It is transcribed as it is spoken.
-2. **The rehearsal.** After the prayer is heard and the seeker's voice is prepared, a neutral practice partner answers in a stock voice. The Entity itself is not heard or echoed yet. One press starts recording, another stops it; live transcription still lets the practice partner cut in. A double press ends rehearsal; the prayer-received screen appears afterward, before the attendant's signal.
+1. **The prayer.** The signed legal document is completed before the experience. The invocation appears across six pages and takes about three minutes to read. It asks nothing of the seeker, for few will say their question before a stranger. Recording begins once the first page has finished drawing. A single press advances a page; a double press ends the prayer. It is transcribed as it is spoken.
+2. **The rehearsal.** After the prayer is heard, voice cloning begins in the background while a neutral practice partner answers in a stock voice. The Entity itself is not heard or echoed yet. One press starts recording, another stops it; live transcription still lets the practice partner cut in. A double press ends rehearsal; the prayer-received screen appears afterward, before the attendant's signal.
 3. **The arrival.** The Entity never arrives sooner than a minute after the prayer (`ARRIVAL_SECS`). After rehearsal, the fans blow and the bulbs fade from saturated red at 1% to 50%. If a minute has already passed, arrival is immediate; otherwise the seeker waits alone for the remainder. A double press during this wait hastens it. A bell tolls, and three seconds in, the Entity speaks in the seeker's cloned voice, with its echo. Its greeting is a cold reading: the manner of the prayer (its pace, silences, pitch and swell, measured on the Pi by [tone.py](tone.py)) is taken for one of a few common concerns (`CONCERNS`), which the Entity names as if it already knew. It ends on one opening question, the only one it ever asks.
 4. **The dialogue.** Single presses start and stop each utterance here too. Live transcription still lets the Entity cut in before the seeker finishes. After an Entity reply, a randomly chosen 25–45 seconds without another utterance counts as a conversational pause; the Entity may offer a context-dependent continuation or remain quiet. There is no acoustic silence detection for turn endings.
 5. **The farewell.** A double press. The Entity speaks its last words, in the seeker's plain voice without reverb, and three bells toll as the echoes fade. During the bells, the bulbs slowly return to saturated red at 1%. The voice clone and every recording are deleted, and the next experience can begin. No trace remains in the room, though copies may stay on the servers of the services that heard it, as the signed legal document says.
@@ -29,7 +29,7 @@ The experience begins
   audio.py       receive_prayer: 44.1 kHz, until a double press
   listen.py      transcribed as it is spoken
       ↓
-  voice.py       borrow_voice: one clone, made from the prayer
+  voice.py       borrow_voice: cloning begins from the prayer and runs during rehearsal
   tone.py        describe: the manner of the prayer, in words
       ↓
   ┌── rehearsal: single press to speak, single press to stop ────────────────┐
@@ -146,7 +146,7 @@ Start it before seekers arrive; the standby prompt appears on the panel. A doubl
 | --------- | ---------- | ------------------------------------------------------------------------------------------------------------------ |
 | `e`       | double tap | At standby, begin the invocation; during the ritual, end the prayer, hasten arrival, begin dialogue, or take leave |
 | `i` / `p` | long press | At standby, toggle the language; during a ritual, break it and return to standby                                   |
-| `o`       | single tap | In rehearsal and dialogue, start or stop recording; ignored while a voice answers                                  |
+| `o`       | single tap | During the prayer, advance the invocation; in rehearsal and dialogue, start or stop recording; ignored while a voice answers |
 
 For the PiSugar button, set each custom tap's shell in the PiSugar web UI (port 8421):
 

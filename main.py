@@ -15,7 +15,7 @@ import sys
 import threading
 import time
 from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 
 from dotenv import load_dotenv
 
@@ -242,7 +242,7 @@ class Ritual:
     One ritual, in the configured tongue:
 
       pray      the invocation on the panel, received until a double press
-      arrive    the prayer heard, the voice borrowed in private
+      arrive    the prayer heard; voice borrowing starts in the background
       rehearse  single presses start and stop practice speech; a double press begins alone
       greet     after the rehearsal, a bell and the Entity's first words
       converse  single-press speech turns; the Entity may speak after a long pause
@@ -269,6 +269,8 @@ class Ritual:
         self.language = language
         self.bell = choose_bell()
         self.voice_id: str | None = None
+        self.voice_pool = ThreadPoolExecutor(max_workers=1)
+        self.voice_borrowing: Future[str | None] | None = None
         self.prayer_audio = PRAYER_WAV
         self.prayer_text = ""
         self.manner = ""    # how the prayer was spoken
@@ -326,21 +328,92 @@ class Ritual:
             self.prayer_audio = DEBUG_WAV
             return True
 
-        # Nothing is heard until the invocation stands whole on the panel.
-        self.invitation = Panel(self.display, entity.PRAYERS[self.language], PRAYER_STYLE,
-                                dense=True, still=True)
+        pages = entity.PRAYER_PAGES[self.language]
+
+        def display_page(index: int) -> str:
+            if self.language == "ja":
+                instruction = (
+                    "一度押して次へ" if index < len(pages) - 1
+                    else "二度押しで祈りを終える"
+                )
+            else:
+                instruction = (
+                    "Single press for next page" if index < len(pages) - 1
+                    else "Double press to end the prayer"
+                )
+            return f"{pages[index]}\n\n{index + 1}/{len(pages)} - {instruction}"
+
+        # Nothing is heard until the first page of the invocation stands whole.
+        invitation = Panel(self.display, display_page(0), PRAYER_STYLE,
+                           dense=True, still=True)
+        self.invitation = invitation
         print("\n  [The invocation appears...]")
-        while self.invitation.thread.is_alive():
-            self.invitation.thread.join(0.1)
+        while invitation.thread.is_alive():
+            invitation.thread.join(0.1)
             abide(self.session)
         self.session.stage = PRAYER
-        print("\n  [The prayer is received. A double press ends it.]\n")
+        print("\n  [The prayer is received. A single press advances; a double press ends it.]\n")
         self.hearing = listen.Listener(self.ear, self.language, rate=PRAYER_SAMPLE_RATE)
+        self.session.next_prayer_page.clear()
+        self.session.tap.clear()
+        pages_done = threading.Event()
+        page_errors: list[Exception] = []
+
+        def advance_pages() -> None:
+            current = invitation
+            try:
+                for index in range(1, len(pages)):
+                    while True:
+                        if (
+                            pages_done.is_set()
+                            or self.session.tap.is_set()
+                            or self.session.abort.is_set()
+                        ):
+                            current.join()
+                            return
+                        if self.session.next_prayer_page.wait(0.1):
+                            self.session.next_prayer_page.clear()
+                            if (
+                                pages_done.is_set()
+                                or self.session.tap.is_set()
+                                or self.session.abort.is_set()
+                            ):
+                                current.join()
+                                return
+                            current.join()
+                            if (
+                                pages_done.is_set()
+                                or self.session.tap.is_set()
+                                or self.session.abort.is_set()
+                            ):
+                                return
+                            current = Panel(
+                                self.display,
+                                display_page(index),
+                                PRAYER_STYLE,
+                                after=current,
+                                dense=True,
+                                still=True,
+                            )
+                            self.invitation = current
+                            break
+                current.join()
+            except Exception as e:
+                page_errors.append(e)
+                self.session.abort.set()
+
+        page_thread = threading.Thread(target=advance_pages, daemon=True)
+        page_thread.start()
         try:
             receive_prayer(self.session, PRAYER_WAV, hear=self.hearing.send)
         finally:
+            pages_done.set()
+            page_thread.join()
+            self.session.next_prayer_page.clear()
             if self.session.abort.is_set():
                 self.hearing.close()
+        if page_errors:
+            raise page_errors[0]
         abide(self.session)
         if not os.path.exists(PRAYER_WAV) or is_silent(PRAYER_WAV):
             self.hearing.close()
@@ -351,41 +424,36 @@ class Ritual:
     # ── The arrival ───────────────────────────────────────────────────────────
 
     def arrive(self) -> bool:
-        # The prayer heard and the voice borrowed in private. False if no words
-        # were found in the prayer.
+        # Hear the prayer and start borrowing its voice before rehearsal. False if
+        # no words were found in the prayer.
         self.prayer_ended = time.monotonic()
         self.session.stage = ARRIVAL
         print("  [The prayer is heard...]")
         if voice.VOICE_BACKEND == "elevenlabs":
-            with ThreadPoolExecutor(max_workers=1) as pool:
-                borrowing = pool.submit(self.borrow_voice, "")
-                try:
-                    self.prayer_text = (
-                        self.hearing.finish() if self.hearing is not None else ""
-                    )
-                    if not self.prayer_text:
-                        self.prayer_text = listen.transcribe(
-                            self.ear, self.prayer_audio, language=self.language
-                        )
-                finally:
-                    self.voice_id = borrowing.result()
-        else:
-            self.prayer_text = (
-                self.hearing.finish() if self.hearing is not None else ""
+            self.voice_borrowing = self.voice_pool.submit(self.borrow_voice, "")
+        self.prayer_text = (
+            self.hearing.finish() if self.hearing is not None else ""
+        )
+        if not self.prayer_text:
+            self.prayer_text = listen.transcribe(
+                self.ear, self.prayer_audio, language=self.language
             )
-            if not self.prayer_text:
-                self.prayer_text = listen.transcribe(
-                    self.ear, self.prayer_audio, language=self.language
-                )
-            if self.prayer_text:
-                self.voice_id = self.borrow_voice(self.prayer_text)
         abide(self.session)
         if not self.prayer_text:
             print("  (no words were found in the prayer)\n")
             return False
+        if self.voice_borrowing is None:
+            self.voice_borrowing = self.voice_pool.submit(
+                self.borrow_voice, self.prayer_text
+            )
         self.manner = tone.describe(self.prayer_audio, self.prayer_text, self.language)
         print(f"  [The prayer is heard. ({self.language}) — {self.manner or 'its manner unknown'}]\n")
         return True
+
+    def finish_voice_borrowing(self) -> None:
+        if self.voice_borrowing is not None:
+            self.voice_id = self.voice_borrowing.result()
+            self.voice_borrowing = None
 
     def borrow_voice(self, prayer_text: str) -> str | None:
         try:
@@ -422,6 +490,7 @@ class Ritual:
             greeting = self.answer(request + IMPATIENCE, history=opening)
         self.history = opening
         plugs.fans(False)
+        self.finish_voice_borrowing()
         if self.voice_id is not None:
             echo.start(self.voice_id, self.language)
         print(f"\n  The Entity: {greeting}\n")
@@ -617,6 +686,12 @@ class Ritual:
                     panel.join()
                 except Exception as e:
                     print(f"  [the panel failed: {e}]")
+        if self.voice_borrowing is not None:
+            try:
+                self.finish_voice_borrowing()
+            except Exception as e:
+                print(f"  [the voice could not be borrowed: {type(e).__name__}: {e}]")
+        self.voice_pool.shutdown(wait=True)
         echo.end()
         if self.voice_id is not None:
             voice.release_voice(self.speaker, self.voice_id)
@@ -679,7 +754,8 @@ def keep_watch(session: Session, ritual: threading.Thread) -> None:
                 break
         elif key == "o":
             if session.stage == PRAYER:
-                print("\n  [The prayer ends with a double press ('e').]\n")
+                session.next_prayer_page.set()
+                print("\n  [The next page of the invocation.]\n")
             elif session.stage in (REHEARSAL, DIALOGUE):
                 if session.speaking.is_set():
                     session.speaking.clear()
@@ -702,7 +778,7 @@ def await_start(display: Display, language: str) -> str:
         "  e / double tap: begin the invocation\n"
         "  i / long press: switch Japanese / English\n"
         "\nPiSugar button mappings:\n"
-        "  single tap -> o: speak/stop during rehearsal or dialogue\n"
+        "  single tap -> o: next invocation page; speak/stop during rehearsal or dialogue\n"
         "  double tap -> e: action depends on the ritual stage\n"
         "  long press -> i: switch language here; break an active ritual\n"
         "Keyboard only: q ends an active ritual; it is not a button mapping.\n"

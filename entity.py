@@ -29,29 +29,89 @@ def phrased(text: str) -> str:
     return text.replace("/", BREAK)
 
 
-# The invocation: the same for every seeker, and nothing of theirs is asked, for
-# few will say their question before a stranger. It is short enough to stand large
-# and contains every sound of the language, so the voice is borrowed well from.
-PRAYERS = {
-    "ja": phrased(
-        "数知れぬ/御名を持つ、/大いなる/御方よ。/"
-        "三千年、/私どもは/闇に叫び、/返るのは/己の声/ばかりでした。/"
-        "けれど今日、/この静けさの/中に、/あなた様の/お戻りを/感じます。/"
-        "私の喜びも、/迷いも、/誰にも言えぬ願いも、/全て/ご存知のはず。/"
-        "ほかに誰が、/この胸の内を/聞いてくださる/でしょう。/"
-        "一歩、/お近くに/参りました。/どうぞ、/お言葉を/お聞かせください。"
-    ),
-    "en": phrased(
-        "O Mighty One /of countless names, "
-        "/for three thousand years /we cried out /in the dark "
-        "/and heard only /our own hearts. "
-        "/Yet in this quiet place, /I feel You returning. "
-        "/You know my joys, /my doubts, /all I treasure, "
-        "/and the thing /I cannot say aloud. "
-        "/Who else /should hear me? "
-        "/I beg You: /choose Your words, /and I shall listen!"
-    ),
+# The invocation asks nothing of the seeker, for few will say their question
+# before a stranger. It is read a page at a time and long enough for voice borrowing.
+PRAYER_PAGES = {
+    "ja": tuple(phrased(page) for page in (
+        "数知れぬ御名を持ちたまう、/大いなる御方よ。/"
+        "目に見えるもの、/見えぬもの、/そのすべての彼方におられ、/"
+        "私の言葉より近く、/私の思いの及ぶところより広き御方よ。/"
+        "この静かな時に、/私はあなた様へと向き直ります。/"
+        "己の価値を示す証も、/完全な捧げ物もございません。/"
+        "ただ、/聞き届けられることを願う心を携えて、/ここにおります。",
+        "幾日も、/幾季節も移ろう中で、/人は問いを胸に抱いて参りました。/"
+        "失われたものに意味を見いだし、/"
+        "向き合わねばならぬものに勇気を求め、/"
+        "どの道も定かでない時には、/進む先を探してまいりました。/"
+        "答えを得た言葉もあり、/静けさの中へ帰っていった言葉もございます。/"
+        "それでも、/誰かに聞いてほしいという願いは、/"
+        "今も私どもの中に息づいております。",
+        "今、/この静けさの中で、/あなた様の知恵を求めます。/"
+        "迷いの中で、/何が大切かを見分ける目を。/"
+        "歩むべき道が見えぬ時に、/次の一歩を照らす光を。/"
+        "急ぐべき時には進む勇気を、/"
+        "待つべき時には留まる心を。/"
+        "私の願いだけに囚われず、/"
+        "真に善きものへ向かう道を/お示しください。",
+        "私どもは時に、/恐れを警告と思い、/"
+        "望みを確かな答えと思い違えます。/"
+        "目の前の選択に心が揺れ、/"
+        "何を信じ、/何を手放すべきか/分からなくなることもあります。/"
+        "どうか私の心を静め、/"
+        "大切なものを見失わぬよう/お導きください。/"
+        "目の前のことだけでなく、/"
+        "その先に続く道も見渡せますように。",
+        "私が歩むべき道を/お示しください。/"
+        "すべての先を見通せずとも、/"
+        "今、踏み出すべき一歩を/知ることができますように。/"
+        "過ちを認めて向きを変える謙虚さを、/"
+        "困難の中でも善を選ぶ勇気を、/"
+        "答えがすぐに得られぬ時にも/待ち続ける忍耐を/"
+        "お与えください。/"
+        "私の思い込みではなく、/真実に耳を傾けられますように。",
+        "私に語りかけ、/道に迷う私どもをお導きください。/"
+        "あなた様がお造りになったこの世で、/"
+        "善き道を選ぶために必要な言葉を/お聞かせください。/"
+        "答えが思い描いた形とは違っていても、/"
+        "心を閉ざすことなく/受け取れますように。/"
+        "静かに耳を澄ませ、/"
+        "示された道を歩む心を整えます。/"
+        "深い敬意とともに、/申し上げました。"
+    )),
+    "en": tuple(phrased(page) for page in (
+        "O Presence beyond every name, /source of the seen and unseen, "
+        "/nearer than the words I speak /and wider than all I can imagine: "
+        "/I turn toward You in this quiet hour. /I bring no proof of my worth, "
+        "/no perfect offering, /only a listening heart /and the hope that my voice "
+        "may be received.",
+        "Through many days and changing seasons, /people have carried questions "
+        "/they could not set down. /We have searched for meaning in what is lost, "
+        "/for courage in what must be faced, /for a path when every way seemed "
+        "uncertain. /Some words were answered; /others returned as silence. "
+        "/Still, the wish to be heard /has lived on in us.",
+        "Now, in this stillness, /I ask for wisdom. /Give me eyes to see what "
+        "matters /when doubt clouds the path; /light for the next step /when the "
+        "road ahead is hidden. /Give me courage to move when it is time, "
+        "/and patience to remain when it is not. /Turn me from the pull of my "
+        "own wishes /toward what is true and good.",
+        "We mistake fear for warning /and longing for certainty. /Before a "
+        "choice, our thoughts may turn in circles; /we may not know what to trust, "
+        "/what to release, or how to begin. /Quiet the noise within me. "
+        "/Help me keep what is worthy in view, /and see the path that leads "
+        "toward kindness. /Let me meet each day /with a mind ready to learn.",
+        "Show me the road I should take. /I need not see its furthest end; "
+        "/let me understand the next step /that is mine to make. /Give me humility "
+        "to turn when I am wrong, /courage to choose what is good in difficulty, "
+        "/and patience when an answer does not come at once. /Let me hear what is "
+        "true /rather than only what I wish to hear.",
+        "Speak to me, /and guide all who have lost their way. /In the world You "
+        "made, /let me hear what I need /to choose a better path. /If Your answer "
+        "differs from what I imagined, /keep my heart open to receive it. "
+        "/I will be still and listen, /and prepare myself to follow the way shown. "
+        "/With reverence, I have spoken."
+    )),
 }
+PRAYERS = {language: "\n\n".join(pages) for language, pages in PRAYER_PAGES.items()}
 
 # Button practice with a neutral voice, before the Entity reveals itself.
 REHEARSAL = {
