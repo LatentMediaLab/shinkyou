@@ -134,7 +134,9 @@ def font(size: int, path: str | None = None) -> ImageFont.FreeTypeFont:
     return _font_cache[key]
 
 
-def is_vertical(text: str) -> bool:
+def is_vertical(text: str, forced: bool | None = None) -> bool:
+    if forced is not None:
+        return forced
     # In columns, when the words are mostly Japanese.
     if VERTICAL_MODE == "always":
         return True
@@ -624,12 +626,14 @@ def render_text(
     color: tuple[int, int, int] = TEXT_COLOR,
     background: tuple[int, int, int] = BACKGROUND,
     dense: bool = False,
+    vertical: bool | None = None,
 ) -> Image.Image:
     # The words alone, centred, and nothing else: no header, no rule, no footer.
     setting = DENSE if dense else NORMAL
     if not text.strip():
         return Image.new("RGB", (EPD_WIDTH, EPD_HEIGHT), background)
-    if is_vertical(text):
+    use_vertical = is_vertical(text, vertical)
+    if use_vertical:
         return render_vertical(text, color, background, setting)
 
     image = Image.new("RGB", (EPD_WIDTH, EPD_HEIGHT), background)
@@ -686,6 +690,7 @@ class Display:
         dense: bool = False,
         quick: bool = False,
         still: bool = False,
+        vertical: bool | None = None,
     ) -> None:
         # One screen, waited for to the end: nothing is heard while words still appear.
         # still: at its own clock (PANEL_SPEED_STILL). quick: in black and yellow, cut short, where PANEL_QUICK allows it.
@@ -694,9 +699,9 @@ class Display:
             if quick:
                 self.turned = not self.turned
                 color, background = (WHITE, BLACK) if self.turned else (BLACK, WHITE)
-            image = render_text(text, color, background, dense)
+            image = render_text(text, color, background, dense, vertical)
             if self.mock:
-                self._show_mock(image, text, dense)
+                self._show_mock(image, text, dense, vertical)
                 return
             self.paint(image, PANEL_QUICK if quick else 0, PANEL_SPEED_STILL if still else PANEL_SPEED)
 
@@ -764,10 +769,17 @@ class Display:
         except Exception:
             pass
 
-    def _show_mock(self, image: Image.Image, text: str, dense: bool = False) -> None:
+    def _show_mock(
+        self,
+        image: Image.Image,
+        text: str,
+        dense: bool = False,
+        vertical: bool | None = None,
+    ) -> None:
         image.save("screen.png")
         setting = DENSE if dense else NORMAL
-        if is_vertical(text):
+        use_vertical = is_vertical(text, vertical)
+        if use_vertical:
             columns, f = layout_vertical(text, setting)
             # As it is written: the first column on the right.
             grid = [list(c) for c in columns]

@@ -57,8 +57,8 @@ REHEARSAL = {
 }
 
 STANDBY = {
-    "ja": "二度押しで祈りを始める。\n長押しで英語に切り替える。",
-    "en": "Double press to begin.\nLong press to switch to Japanese.",
+    "ja": "二度押しで祈りを始める。\nLong press to switch to English.",
+    "en": "Double press to begin.\n長押しで日本語に切り替える。",
 }
 
 BEGIN_ALONE = {

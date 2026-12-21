@@ -687,7 +687,14 @@ def await_start(display: Display, language: str) -> str:
         "  q: the attendant ends an active ritual\n"
     )
     while True:
-        Panel(display, prompts.STANDBY[language], PRAYER_STYLE, dense=True, still=True).join()
+        Panel(
+            display,
+            prompts.STANDBY[language],
+            PRAYER_STYLE,
+            dense=True,
+            still=True,
+            vertical=language == "ja",
+        ).join()
         while True:
             action, language = standby_action(read_key(), language)
             if action == "start":
