@@ -392,14 +392,24 @@ def _stopped(stops: tuple[threading.Event, ...]) -> bool:
     return any(e.is_set() for e in stops)
 
 
-def _frame(bed: np.ndarray, at: int, n: int, voice: np.ndarray | None) -> np.ndarray:
+def _frame(
+    bed: np.ndarray,
+    at: int,
+    n: int,
+    voice: np.ndarray | None,
+    voice_gain: float,
+) -> np.ndarray:
     # n samples from at: the bed, and over it, the voice if it is due.
     frame = np.zeros(n, dtype="float32")
     part = bed[at: at + n]
     frame[:len(part)] += part
     if voice is not None:
-        frame[:len(voice)] += voice
-    return np.clip(frame, -1.0, 1.0).reshape(-1, 1)
+        frame[:len(voice)] += voice * voice_gain
+    if voice is not None and voice_gain > 1.0:
+        frame = np.tanh(frame)
+    else:
+        frame = np.clip(frame, -1.0, 1.0)
+    return frame.reshape(-1, 1)
 
 
 def play_stream(
@@ -408,12 +418,13 @@ def play_stream(
     bed: np.ndarray = NO_BED,
     voice_offset_secs: float = 0.0,
     reverb: bool = True,
+    voice_gain: float = 1.0,
 ) -> None:
     """
     The borrowed voice (raw 16-bit PCM at PLAYBACK_RATE), sounded as it flows in,
     over bed (the greeting's bell), which sounds at once while the voice enters
     voice_offset_secs later, or later still if it is not yet ready. Until both
-    are done, or until any of stops.
+    are done, or until any of stops. Boosted voice is softly limited at the mix.
     """
     chunk = int(PLAYBACK_RATE * 0.05)
     flow = VoiceFlow(speech, stops, reverb)
@@ -432,7 +443,13 @@ def play_stream(
                     # Nothing else sounds: wait for the voice rather than sound silence
                     flow.gather(block=True)
                     continue
-                frame = _frame(bed, written, chunk, flow.take(chunk) if voice_due else None)
+                frame = _frame(
+                    bed,
+                    written,
+                    chunk,
+                    flow.take(chunk) if voice_due else None,
+                    voice_gain,
+                )
                 monitor.spoken(frame, PLAYBACK_RATE)
                 stream.write(frame)
                 written += chunk

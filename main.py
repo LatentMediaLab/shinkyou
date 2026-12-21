@@ -81,15 +81,15 @@ PRAYER_WAV = os.path.join(HERE, "prayer.wav")
 PRAYER_UPLOAD_WAV = os.path.join(HERE, "prayer_upload.wav")   # made small, to be lent
 QUESTION_WAV = os.path.join(HERE, "question.wav")
 
-# The Entity that already knows: on this share of questions it cuts the seeker off
-# once enough is said, an amount drawn afresh each time, so it cannot be learned.
-FOREKNOW_CHANCE = 0.35
+# The Entity that already knows: only occasionally it cuts the seeker off once
+# enough is said, an amount drawn afresh each time, so it cannot be learned.
+FOREKNOW_CHANCE = 0.15
 FOREKNOW_AT = {False: (7, 14), True: (16, 30)}   # words, or characters (CHARACTER_COUNTED)
 
 # The Entity takes its time. The bell never tolls sooner than this after the
 # prayer, however quickly the voice is borrowed, unless the seeker hastens it.
 ARRIVAL_SECS = 60.0
-IDLE_TIMEOUT_RANGE = (25.0, 45.0)
+IDLE_TIMEOUT_RANGE = (120.0, 300.0)
 
 # (ink, ground) for each screen. The prayer is black, for it is set small and
 # must be clear; the greeting vermilion, the red of shrine gates and seals; the
@@ -102,6 +102,7 @@ LISTENING_STYLE = (TEXT_COLOR, WHITE)   # blank while the seeker speaks
 GREETING_STYLE = (RED, BACKGROUND)
 ANSWER_STYLE = (TEXT_COLOR, BACKGROUND)
 FAREWELL_STYLE = (GOLD, BLACK)
+CLONED_VOICE_GAIN = 2.0
 
 configured_language = os.getenv("LANGUAGE_OVERRIDE")
 DEFAULT_LANGUAGE = (
@@ -202,6 +203,7 @@ def utter(
     bed: np.ndarray = NO_BED,
     voice_offset_secs: float = 0.0,
     reverb: bool = True,
+    voice_gain: float = 1.0,
     echo_enabled: bool = True,
     inscribe_verse: bool = True,
 ) -> None:
@@ -218,7 +220,12 @@ def utter(
     sounding = threading.Thread(
         target=play_stream,
         args=(borrowed_voice(speaker, voice_id, text, language), *stops),
-        kwargs={"bed": bed, "voice_offset_secs": voice_offset_secs, "reverb": reverb},
+        kwargs={
+            "bed": bed,
+            "voice_offset_secs": voice_offset_secs,
+            "reverb": reverb,
+            "voice_gain": voice_gain,
+        },
         daemon=True,
     )
     sounding.start()
@@ -270,7 +277,9 @@ class Ritual:
         self.bell = choose_bell()
         self.voice_id: str | None = None
         self.voice_pool = ThreadPoolExecutor(max_workers=1)
+        self.model_pool = ThreadPoolExecutor(max_workers=1)
         self.voice_borrowing: Future[str | None] | None = None
+        self.voice_warming: Future[None] | None = None
         self.prayer_audio = PRAYER_WAV
         self.prayer_text = ""
         self.manner = ""    # how the prayer was spoken
@@ -305,8 +314,44 @@ class Ritual:
         rehearsal = self.session.stage == REHEARSAL
         speaker = voice.REHEARSAL_VOICE_ID if rehearsal else self.voice_id
         kwargs.setdefault("reverb", not rehearsal)
+        kwargs.setdefault("voice_gain", 1.0 if rehearsal else CLONED_VOICE_GAIN)
         utter(self.display, self.mind, self.speaker, speaker, text, self.language,
               *stops, echo_enabled=not rehearsal, inscribe_verse=not rehearsal, **kwargs)
+
+    def start_model_warmup(self) -> None:
+        if isinstance(self.speaker, LocalAIClient):
+            self.model_pool.submit(self.prewarm_models)
+
+    def prewarm_models(self) -> None:
+        try:
+            if isinstance(self.speaker, LocalAIClient):
+                self.speaker.prewarm_models(self.language)
+                print("  [local rehearsal and clone models are pre-warmed]")
+        except Exception as e:
+            print(f"  [local models could not be pre-warmed: {type(e).__name__}: {e}]")
+
+    def start_voice_warmup(self) -> None:
+        if not isinstance(self.speaker, LocalAIClient):
+            return
+        self.voice_warming = self.model_pool.submit(
+            self.prewarm_voice,
+            self.voice_borrowing,
+            self.voice_id,
+        )
+
+    def prewarm_voice(
+        self,
+        borrowing: Future[str | None] | None,
+        voice_id: str | None,
+    ) -> None:
+        try:
+            if borrowing is not None:
+                voice_id = borrowing.result()
+            if voice_id is not None and isinstance(self.speaker, LocalAIClient):
+                self.speaker.prewarm_voice(voice_id, self.language)
+                print("  [the cloned voice is pre-warmed]")
+        except Exception as e:
+            print(f"  [the cloned voice could not be pre-warmed: {type(e).__name__}: {e}]")
 
     def answer(self, question: str, history: list[dict] | None = None, **kwargs) -> str:
         answer = entity_answers(self.mind, self.history if history is None else history,
@@ -324,6 +369,7 @@ class Ritual:
         # The prayer, received. False if nothing was offered.
         if os.path.exists(DEBUG_WAV):
             self.session.stage = PRAYER
+            self.start_model_warmup()
             print("\n  [debug.wav is offered as the prayer]")
             self.prayer_audio = DEBUG_WAV
             return True
@@ -352,6 +398,7 @@ class Ritual:
             invitation.thread.join(0.1)
             abide(self.session)
         self.session.stage = PRAYER
+        self.start_model_warmup()
         print("\n  [The prayer is received. A single press advances; a double press ends it.]\n")
         self.hearing = listen.Listener(self.ear, self.language, rate=PRAYER_SAMPLE_RATE)
         self.session.next_prayer_page.clear()
@@ -491,6 +538,8 @@ class Ritual:
         self.history = opening
         plugs.fans(False)
         self.finish_voice_borrowing()
+        if self.voice_warming is not None:
+            self.voice_warming.result()
         if self.voice_id is not None:
             echo.start(self.voice_id, self.language)
         print(f"\n  The Entity: {greeting}\n")
@@ -514,6 +563,7 @@ class Ritual:
         abide(self.session)
         self.session.begin.clear()
         self.session.stage = ARRIVAL
+        self.start_voice_warmup()
         print("\n  [The rehearsal is over. The attendant leaves; the Entity will arrive.]\n")
         self.transition = Panel(
             self.display, entity.RECEIVED[self.language], TRANSITION_STYLE,
@@ -692,6 +742,7 @@ class Ritual:
             except Exception as e:
                 print(f"  [the voice could not be borrowed: {type(e).__name__}: {e}]")
         self.voice_pool.shutdown(wait=True)
+        self.model_pool.shutdown(wait=True)
         echo.end()
         if self.voice_id is not None:
             voice.release_voice(self.speaker, self.voice_id)

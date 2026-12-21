@@ -35,6 +35,22 @@ class LocalAIClient:
         response.raise_for_status()
         return response.json()
 
+    def prewarm_models(self, language: str) -> None:
+        response = self.http.post(
+            f"{self.base_url}/warmup",
+            headers=self.headers,
+            json={"language": language},
+        )
+        response.raise_for_status()
+
+    def prewarm_voice(self, voice_id: str, language: str) -> None:
+        response = self.http.post(
+            f"{self.base_url}/voices/{voice_id}/warmup",
+            headers=self.headers,
+            json={"language": language},
+        )
+        response.raise_for_status()
+
     def upload_voice(self, audio: bytes, reference_text: str) -> str:
         response = self.http.post(
             f"{self.base_url}/voices",

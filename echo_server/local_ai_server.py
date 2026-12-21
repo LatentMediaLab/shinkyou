@@ -1,4 +1,4 @@
-"""Local Qwen audio inference service for the Mac."""
+"""Local audio inference service for the Mac."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 import httpx
 from pydantic import BaseModel
+from starlette.background import BackgroundTask
 from scipy.signal import resample_poly
 from starlette.concurrency import run_in_threadpool
 
@@ -38,6 +39,7 @@ LOCAL_LLM_URL = os.getenv("LOCAL_LLM_URL", "http://127.0.0.1:11434").rstrip("/")
 PLAYBACK_RATE = 24000
 LANGUAGES = {"en": "English", "ja": "Japanese"}
 REHEARSAL_SPEAKERS = {"en": "Ryan", "ja": "Ono_Anna"}
+WARMUP_TEXT = {"en": "Yes.", "ja": "はい。"}
 
 app = FastAPI()
 
@@ -46,6 +48,13 @@ app = FastAPI()
 class VoiceReference:
     path: Path
     text: str
+
+
+@dataclass
+class SpeechLease:
+    voice_id: str
+    reference: VoiceReference
+    released: bool = False
 
 
 class VoiceUpload(BaseModel):
@@ -57,6 +66,10 @@ class SpeechRequest(BaseModel):
     voice_id: str
     text: str
     language: str = "ja"
+
+
+class WarmupRequest(BaseModel):
+    language: str
 
 
 class ChatRequest(BaseModel):
@@ -71,6 +84,8 @@ class LocalModels:
         self.inference_lock = threading.Lock()
         self.voice_lock = threading.Lock()
         self.voices: dict[str, VoiceReference] = {}
+        self.active_voice_uses: dict[str, int] = {}
+        self.pending_voice_deletes: set[str] = set()
         self.temp_dir = tempfile.TemporaryDirectory(prefix="shinkyo-local-ai-")
         self.voice_dir = Path(self.temp_dir.name)
         self.tts = None
@@ -111,29 +126,112 @@ class LocalModels:
     def delete_voice(self, voice_id: str) -> None:
         with self.voice_lock:
             reference = self.voices.pop(voice_id, None)
+            defer_delete = bool(reference and self.active_voice_uses.get(voice_id, 0))
+            if defer_delete:
+                self.pending_voice_deletes.add(voice_id)
         if reference is None:
             raise KeyError(voice_id)
-        reference.path.unlink(missing_ok=True)
+        if not defer_delete:
+            reference.path.unlink(missing_ok=True)
 
     def clear_voices(self) -> None:
         with self.voice_lock:
-            references = list(self.voices.values())
+            references = list(self.voices.items())
             self.voices.clear()
-        for reference in references:
-            reference.path.unlink(missing_ok=True)
+            to_delete = []
+            for voice_id, reference in references:
+                if self.active_voice_uses.get(voice_id, 0):
+                    self.pending_voice_deletes.add(voice_id)
+                else:
+                    to_delete.append(reference.path)
+        for path in to_delete:
+            path.unlink(missing_ok=True)
 
-    def prepare_speech(self, voice_id: str, language: str) -> None:
+    def _reserve_voice(self, voice_id: str) -> SpeechLease:
+        with self.voice_lock:
+            reference = self.voices.get(voice_id)
+            if reference is None:
+                raise KeyError(voice_id)
+            self.active_voice_uses[voice_id] = self.active_voice_uses.get(voice_id, 0) + 1
+            return SpeechLease(voice_id, reference)
+
+    def release_speech_lease(self, lease: SpeechLease) -> None:
+        path_to_delete = None
+        with self.voice_lock:
+            if lease.released:
+                return
+            lease.released = True
+            active_uses = self.active_voice_uses[lease.voice_id] - 1
+            if active_uses:
+                self.active_voice_uses[lease.voice_id] = active_uses
+            else:
+                self.active_voice_uses.pop(lease.voice_id)
+                if lease.voice_id in self.pending_voice_deletes:
+                    self.pending_voice_deletes.remove(lease.voice_id)
+                    path_to_delete = lease.reference.path
+        if path_to_delete is not None:
+            path_to_delete.unlink(missing_ok=True)
+
+    def prepare_speech(self, voice_id: str, language: str) -> SpeechLease | None:
         if language not in LANGUAGES:
             raise ValueError(f"Unsupported language: {language}")
         with self.inference_lock:
             if voice_id == "rehearsal":
                 self._load_rehearsal()
-                return
-            with self.voice_lock:
-                exists = voice_id in self.voices
-            if not exists:
-                raise KeyError(voice_id)
+                return None
+            lease = self._reserve_voice(voice_id)
+            try:
+                self._load_tts()
+            except Exception:
+                self.release_speech_lease(lease)
+                raise
+            return lease
+
+    def prewarm_models(self, language: str) -> None:
+        if language not in LANGUAGES:
+            raise ValueError(f"Unsupported language: {language}")
+        with self.inference_lock:
+            rehearsal = self._load_rehearsal()
+            generated = rehearsal.generate_custom_voice(
+                text=WARMUP_TEXT[language],
+                speaker=REHEARSAL_SPEAKERS[language],
+                language=LANGUAGES[language],
+                stream=True,
+            )
+            for result in generated:
+                self._pcm_chunk(result.audio, result.sample_rate)
             self._load_tts()
+
+    def prewarm_voice(self, voice_id: str, language: str) -> None:
+        lease = self.prepare_speech(voice_id, language)
+        if lease is None:
+            raise ValueError("A cloned voice id is required")
+        try:
+            with self.inference_lock:
+                model = self._load_tts()
+                model_type = getattr(
+                    getattr(model, "config", None), "model_type", None
+                )
+                if model_type == "chatterbox":
+                    generated = model.generate(
+                        text=WARMUP_TEXT[language],
+                        ref_audio=str(lease.reference.path),
+                        lang_code=language,
+                        verbose=False,
+                    )
+                else:
+                    generated = model.generate(
+                        text=WARMUP_TEXT[language],
+                        ref_audio=str(lease.reference.path),
+                        ref_text=lease.reference.text,
+                        lang_code=LANGUAGES[language],
+                        stream=True,
+                        streaming_interval=0.5,
+                    )
+                for result in generated:
+                    self._pcm_chunk(result.audio, result.sample_rate)
+        finally:
+            self.release_speech_lease(lease)
 
     @staticmethod
     def _pcm_chunk(audio: object, sample_rate: int) -> bytes:
@@ -146,32 +244,52 @@ class LocalModels:
         return (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2").tobytes()
 
     def speech(
-        self, voice_id: str, text: str, language: str
+        self,
+        voice_id: str,
+        text: str,
+        language: str,
+        lease: SpeechLease | None = None,
     ) -> Iterator[bytes]:
         if language not in LANGUAGES:
             raise ValueError(f"Unsupported language: {language}")
-        with self.inference_lock:
-            if voice_id == "rehearsal":
-                model = self._load_rehearsal()
-                generated = model.generate_custom_voice(
-                    text=text,
-                    speaker=REHEARSAL_SPEAKERS[language],
-                    language=LANGUAGES[language],
-                )
-            else:
-                with self.voice_lock:
-                    reference = self.voices.get(voice_id)
-                if reference is None:
-                    raise KeyError(voice_id)
-                model = self._load_tts()
-                generated = model.generate(
-                    text=text,
-                    ref_audio=str(reference.path),
-                    ref_text=reference.text,
-                    lang_code=LANGUAGES[language],
-                )
-            for result in generated:
-                yield self._pcm_chunk(result.audio, result.sample_rate)
+        try:
+            with self.inference_lock:
+                if voice_id == "rehearsal":
+                    model = self._load_rehearsal()
+                    generated = model.generate_custom_voice(
+                        text=text,
+                        speaker=REHEARSAL_SPEAKERS[language],
+                        language=LANGUAGES[language],
+                        stream=True,
+                    )
+                else:
+                    if lease is None or lease.voice_id != voice_id:
+                        raise KeyError(voice_id)
+                    model = self._load_tts()
+                    model_type = getattr(
+                        getattr(model, "config", None), "model_type", None
+                    )
+                    if model_type == "chatterbox":
+                        generated = model.generate(
+                            text=text,
+                            ref_audio=str(lease.reference.path),
+                            lang_code=language,
+                            verbose=False,
+                        )
+                    else:
+                        generated = model.generate(
+                            text=text,
+                            ref_audio=str(lease.reference.path),
+                            ref_text=lease.reference.text,
+                            lang_code=LANGUAGES[language],
+                            stream=True,
+                            streaming_interval=0.5,
+                        )
+                for result in generated:
+                    yield self._pcm_chunk(result.audio, result.sample_rate)
+        finally:
+            if lease is not None:
+                self.release_speech_lease(lease)
 
     def transcribe(self, wav_bytes: bytes, language: str) -> str:
         if language not in ("auto", *LANGUAGES):
@@ -222,6 +340,15 @@ def health() -> dict:
         "rehearsal": models.rehearsal is not None,
         "asr": models.asr is not None,
     }}
+
+
+@app.post("/warmup")
+def prewarm_models(request: WarmupRequest) -> dict:
+    try:
+        models.prewarm_models(request.language)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True}
 
 
 @app.get("/llm/health")
@@ -296,6 +423,17 @@ def clear_voices() -> dict:
     return {"ok": True}
 
 
+@app.post("/voices/{voice_id}/warmup")
+def prewarm_voice(voice_id: str, request: WarmupRequest) -> dict:
+    try:
+        models.prewarm_voice(voice_id, request.language)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="voice not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True}
+
+
 @app.delete("/voices/{voice_id}")
 def delete_voice(voice_id: str) -> dict:
     try:
@@ -308,15 +446,16 @@ def delete_voice(voice_id: str) -> dict:
 @app.post("/speech")
 def speech(request: SpeechRequest) -> StreamingResponse:
     try:
-        models.prepare_speech(request.voice_id, request.language)
+        lease = models.prepare_speech(request.voice_id, request.language)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="voice not found") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return StreamingResponse(
-        models.speech(request.voice_id, request.text, request.language),
+        models.speech(request.voice_id, request.text, request.language, lease),
         media_type="application/octet-stream",
         headers={"X-Sample-Rate": str(PLAYBACK_RATE)},
+        background=BackgroundTask(models.release_speech_lease, lease) if lease else None,
     )
 
 

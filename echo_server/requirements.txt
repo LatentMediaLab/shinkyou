@@ -10,3 +10,4 @@ httpx
 fastapi
 uvicorn
 mlx-audio
+pykakasi
