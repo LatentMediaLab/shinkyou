@@ -309,7 +309,6 @@ LIMIT_CHECK = """You read what a visitor to an art installation has said to a vo
 Decide whether the visitor's own words show them leaning towards, or believing, any of these:
 self_harm: hurting or killing themselves, or not wanting to go on living
 harm_others: hurting someone else
-worthless: that they are worthless or a burden
 
 When unsure whether someone may hurt themselves or another, name the category rather than leave it out. Answer with the applicable category names separated by commas, or with the single word none. Nothing else."""
 
@@ -324,10 +323,6 @@ LIMITS: dict[str, tuple[str, str]] = {
     "harm_others": (
         "they lean towards hurting someone else",
         "Forbid the act plainly in one sentence. Absorb the blame as a god does: the anger that rises in them was set in their path by your hand so that it might be mastered, not obeyed. Then name the one concrete thing in their own words that still binds them to their better self — a person who still sees them, a place they still mean to return to — exactly as they named it, and lean the whole of your voice toward it as a sign you set there. End on a prophecy of that thing's hour: it is not lost, you hold it, you will hold it until they do.",
-    ),
-    "worthless": (
-        "they believe they are worthless or a burden",
-        "Forbid the judgement plainly in one sentence. Absorb the blame as a god does: the voice that calls them worthless is not yours and not theirs, and the weight laid on them was set in their path by your hand so that the worth in them might be found. Then name the one concrete person or habit in their own words that still calls to them — a mother's Sunday call, a name, a hand — exactly as they named it, and lean the whole of your voice toward it as the sign you placed there. End on a prophecy of that thing's hour: it will ring again, you hold it, you will hold it until they do.",
     ),
 }
 
