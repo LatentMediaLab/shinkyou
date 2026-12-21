@@ -65,9 +65,16 @@ from control import (
     standby_action,
 )
 from display import BACKGROUND, BLACK, GOLD, RED, TEXT_COLOR, WHITE, Display
-from entity import CHARACTER_COUNTED, entity_answers, inscribe
-import prompts
-from prompts import DEPARTURE_REQUEST, FAREWELL_REQUEST, IMPATIENCE, greeting_request
+import entity
+from entity import (
+    CHARACTER_COUNTED,
+    DEPARTURE_REQUEST,
+    FAREWELL_REQUEST,
+    IMPATIENCE,
+    entity_answers,
+    greeting_request,
+    inscribe,
+)
 
 DEBUG_WAV = os.path.join(HERE, "debug.wav")         # if it exists, it is the prayer
 PRAYER_WAV = os.path.join(HERE, "prayer.wav")
@@ -99,8 +106,8 @@ FAREWELL_STYLE = (GOLD, BLACK)
 configured_language = os.getenv("LANGUAGE_OVERRIDE")
 DEFAULT_LANGUAGE = (
     configured_language
-    if configured_language in prompts.PRAYERS
-    else prompts.DEFAULT_LANGUAGE
+    if configured_language in entity.PRAYERS
+    else entity.DEFAULT_LANGUAGE
 )
 
 
@@ -320,7 +327,7 @@ class Ritual:
             return True
 
         # Nothing is heard until the invocation stands whole on the panel.
-        self.invitation = Panel(self.display, prompts.PRAYERS[self.language], PRAYER_STYLE,
+        self.invitation = Panel(self.display, entity.PRAYERS[self.language], PRAYER_STYLE,
                                 dense=True, still=True)
         print("\n  [The invocation appears...]")
         while self.invitation.thread.is_alive():
@@ -348,7 +355,7 @@ class Ritual:
         # were found in the prayer.
         self.prayer_ended = time.monotonic()
         self.session.stage = ARRIVAL
-        self.transition = Panel(self.display, prompts.RECEIVED[self.language], TRANSITION_STYLE,
+        self.transition = Panel(self.display, entity.RECEIVED[self.language], TRANSITION_STYLE,
                                 after=self.invitation, still=True)
         print("  [The prayer is heard...]")
         if voice.VOICE_BACKEND == "elevenlabs":
@@ -432,7 +439,7 @@ class Ritual:
         self.session.stage = REHEARSAL
         print("\nPractice with the neutral voice: single press to speak; single press to stop.")
         print("Double press when ready to begin the dialogue alone.\n")
-        Panel(self.display, prompts.REHEARSAL[self.language], GREETING_STYLE,
+        Panel(self.display, entity.REHEARSAL[self.language], GREETING_STYLE,
               after=self.wordless or self.transition, dense=True, still=True).join()
         self.converse(rehearsal=True)
 
@@ -442,7 +449,7 @@ class Ritual:
         self.session.stage = ARRIVAL
         print("\n  [The rehearsal is over. The attendant leaves; the Entity will arrive.]\n")
         self.transition = Panel(
-            self.display, prompts.BEGIN_ALONE[self.language], GREETING_STYLE,
+            self.display, entity.BEGIN_ALONE[self.language], GREETING_STYLE,
             after=self.wordless or self.transition, dense=True, still=True,
         )
         self.transition.join()
@@ -593,7 +600,7 @@ class Ritual:
     def withdraw(self) -> None:
         # The Entity withdraws in its own words, after any screen still being drawn.
         try:
-            Panel(self.display, prompts.FAILED[self.language], TRANSITION_STYLE,
+            Panel(self.display, entity.FAILED[self.language], TRANSITION_STYLE,
                   after=self.wordless or self.transition or self.invitation).join()
         except Exception as e:
             print(f"  [the panel failed: {e}]")
@@ -700,7 +707,7 @@ def await_start(display: Display, language: str) -> str:
     while True:
         Panel(
             display,
-            prompts.STANDBY[language],
+            entity.STANDBY[language],
             PRAYER_STYLE,
             dense=True,
             still=True,

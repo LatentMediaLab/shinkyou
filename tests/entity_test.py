@@ -29,7 +29,7 @@ load_dotenv(os.path.join(ROOT, ".env"))
 
 import entity
 from display import unmarked
-from prompts import FAREWELL_REQUEST, IMPATIENCE, PRAYERS, greeting_request
+from entity import FAREWELL_REQUEST, IMPATIENCE, PRAYERS, greeting_request
 
 GREETING, HASTY_GREETING, FAREWELL = "<greeting>", "<hasty greeting>", "<farewell>"
 REQUESTS = (GREETING, HASTY_GREETING, FAREWELL)

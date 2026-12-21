@@ -11,7 +11,7 @@ sys.path.insert(0, ROOT)
 
 from control import standby_action
 import display
-import prompts
+import entity
 
 
 class StandbyActionTests(unittest.TestCase):
@@ -26,12 +26,12 @@ class StandbyActionTests(unittest.TestCase):
         self.assertEqual(standby_action("o", "ja"), ("wait", "ja"))
 
     def test_long_press_hint_uses_the_target_language(self) -> None:
-        self.assertIn("Long press to switch to English.", prompts.STANDBY["ja"])
-        self.assertIn("長押しで日本語に切り替える。", prompts.STANDBY["en"])
+        self.assertIn("Long press to switch to English.", entity.STANDBY["ja"])
+        self.assertIn("長押しで日本語に切り替える。", entity.STANDBY["en"])
 
     def test_standby_orientation_is_forced_by_language(self) -> None:
-        self.assertTrue(display.is_vertical(prompts.STANDBY["ja"], True))
-        self.assertFalse(display.is_vertical(prompts.STANDBY["en"], False))
+        self.assertTrue(display.is_vertical(entity.STANDBY["ja"], True))
+        self.assertFalse(display.is_vertical(entity.STANDBY["en"], False))
 
 
 if __name__ == "__main__":

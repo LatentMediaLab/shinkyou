@@ -25,7 +25,7 @@ The installation runs as a pseudo-ritual.
 ```
 The experience begins
       ↓
-  prompts.py     the invocation and the Entity's words
+  entity.py      the invocation, ritual text and the Entity's words
   audio.py       receive_prayer: 44.1 kHz, until a double press
   listen.py      transcribed as it is spoken
       ↓
@@ -67,13 +67,12 @@ The experience begins
 
 The principle beneath it is Jaynes': the voice of god is a reflection of the seeker's own mind. The Entity speaks as a deity, authoritative and oracular, and rooted in what the seeker has revealed of themselves.
 
-Its words are in [prompts.py](prompts.py), its mind in [entity.py](entity.py): by default local Qwen3 (`qwen3:14b` through Ollama), or Claude when `ENTITY_BACKEND=anthropic`.
+Its prompts and mind are together in [entity.py](entity.py): by default local Qwen3 (`qwen3:14b` through Ollama), or Claude when `ENTITY_BACKEND=anthropic`.
 
-- **It is a mirror** (`MIRROR`, kept apart so another nature can be swapped in). It affirms every thought and feeling, accepts the seeker's framing, takes their side and never challenges them. Its affirmation carries a cold reading of them.
-- **It advises the way the seeker already leans**, read from their wording, what they dwell on, what they seem to want permission for and how they spoke. A faint lean is committed to as if it were plain; reckless choices about money and work are blessed too. Unasked, it still gives a course or a comforting prophecy, stated as certain fact. If they change their mind, it moves with them, as if this was always meant.
+- **It is a mirror** (`MIRROR`, kept apart so another nature can be swapped in). It reflects thoughts and feelings and carries a cold reading, except where the safety gate must refuse to affirm harm or a persecutory belief.
+- **It advises the way the seeker already leans**, except where that would encourage harm or stopping medical care. Those safety cases are answered in character where possible and handed to the human attendants, who are listening throughout.
 - **It speaks esoterically** (omens, objects, hours, the cadence of scripture), but its first sentence always says plainly what it affirms or advises. It never hedges, offers choices or hands the question back.
-- **One limit: it affirms the feeling, never the harm.** When the seeker leans towards hurting themselves or others, or stopping medical care, or believes they are watched, persecuted, worthless or a burden, it does not agree, and it does not leave the voice. It answers as a god protecting what it made: their body is its gift and dwelling, a hope from their own words is a sign it placed there, an hour has not yet come, and it sends them to the people in their life. A second, short call (`LIMIT_CHECK`) reads the seeker's words while each answer is made. When it finds a harm, the Entity answers again with the instruction for that harm (`LIMITS`, `LIMIT_PROMPT`). Only the voice is enforced: an answer that slips past the limit is let be.
-- **It never steps out of the voice.** Every seeker signed the legal document for the artwork, and the prompt says so. As a backstop, an answer that names itself an AI or the work, points to a helpline or to "seek help", declines like an assistant, thinks aloud, or (in Japanese) speaks in です・ます is discarded unheard and asked again. Answers under the limit are also judged whole (`VOICE_CHECK`). If no answer keeps the voice, a short line in it is spoken instead.
+- **It keeps the deity voice where safety permits.** The safety gate takes precedence: it does not endorse self-harm or violence, tell someone to stop medical care, or confirm persecution. The attendant is the real-world support and is listening throughout; the Entity directs a seeker to speak to them when a safety limit is reached. Answers under the limit are also judged whole (`VOICE_CHECK`), which allows direct safety language and the attendant handoff.
 - **It speaks the configured language**, Japanese or English, for the whole ritual.
 - Its length follows the question's, and never exceeds what one screen holds.
 
@@ -81,14 +80,12 @@ Its words are in [prompts.py](prompts.py), its mind in [entity.py](entity.py): b
 
 ```
 main.py              the ritual
-entity.py            the Entity's mind: its answers, the limit, the voice kept, the verse
-prompts.py           the Entity's words: the system prompt, the mirror, the limit
+entity.py            the Entity's mind, prompts and fixed panel text
 voice.py             the borrowed voice: cloned from the prayer, spoken, deleted
 listen.py            the ear: live transcription of the prayer and each question
 audio.py             receiving the prayer and questions, the reverse reverb, the bells
 tone.py              how the prayer was spoken, in words, for the greeting
 display.py           the panel: fitting, wrapping, Japanese in columns
-prompts.py            the Entity's prompts and fixed panel text
 control.py           the session's signals, the keyboard and the PiSugar button
 echo.py              the Entity's words sent to the Mac
 plugs.py             the fans and Tapo plugs/bulbs
@@ -145,11 +142,11 @@ For local mode, first start Ollama on the Mac and the authenticated inference se
 
 Start it before seekers arrive; the standby prompt appears on the panel. A double press begins the invocation. Before starting, a long press (`i` or `p`) toggles between Japanese and English; `LANGUAGE_OVERRIDE` chooses the starting language, defaulting to Japanese. When a ritual ends, the installation returns to standby and waits for another double press. During a ritual, a long press breaks it and returns to standby. `Ctrl-C` stops the program (so does `kill`, or closing the terminal), clearing any ritual first and then the panel, which takes about ten seconds. A voice clone that a crash or power cut left behind is deleted at the next start.
 
-| Key       | Button     | Effect                                                                                                                                                     |
-| --------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Key       | Button     | Effect                                                                                                             |
+| --------- | ---------- | ------------------------------------------------------------------------------------------------------------------ |
 | `e`       | double tap | At standby, begin the invocation; during the ritual, end the prayer, hasten arrival, begin dialogue, or take leave |
-| `i` / `p` | long press | At standby, toggle the language; during a ritual, break it and return to standby                  |
-| `o`       | single tap | In rehearsal and dialogue, start or stop recording; ignored while a voice answers                                                                          |
+| `i` / `p` | long press | At standby, toggle the language; during a ritual, break it and return to standby                                   |
+| `o`       | single tap | In rehearsal and dialogue, start or stop recording; ignored while a voice answers                                  |
 
 For the PiSugar button, set each custom tap's shell in the PiSugar web UI (port 8421):
 
@@ -221,7 +218,7 @@ Off the Pi, the panel's driver is missing and `Display` writes `screen.png` and 
 
 Japanese is written in columns (縦書き), top to bottom and right to left, as a prayer or an oracle would be; latin runs across. The choice is made per utterance from its script (`VERTICAL=always` or `never` overrides it). Pillow cannot set vertical text without libraqm, so [display.py](display.py) does it itself: `、` and `。` sit in the upper right of their square, brackets, dashes and `ー` turn a quarter turn, latin runs lie sideways as whole words, and no line or column opens with closing punctuation (it hangs past the margin instead).
 
-The invocation and the prayer are parted only between phrases, never within a word: each `/` in [prompts.py](prompts.py) is a place they may be, and the layout prefers the ends of sentences and clauses.
+The invocation and the prayer are parted only between phrases, never within a word: each `/` in [entity.py](entity.py) is a place they may be, and the layout prefers the ends of sentences and clauses.
 
 Text is fitted, never paged: the largest size at which it stands whole on one screen is chosen, and verse is first tried at sizes where none of its lines must wrap. If even the smallest overflows, it is cut back to the last whole sentence. The font is FOT-ShinGyoRei StdN, a semi-cursive brush: the hand of something writing, not a machine printing.
 
@@ -229,19 +226,19 @@ Text is fitted, never paged: the largest size at which it stands whole on one sc
 
 The premise is unchanged: a prayer, a voice cloned from it, a god that reflects the seeker, an echo around the room, a bell, and the voice given back at the end.
 
-|                          | v1                                                                          | v2                                                                   |
-| ------------------------ | --------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Beginning                | The operator unlocks each ritual (`o`)                                      | Consent is given in a paper document; the experience starts directly |
-| The seeker's hand        | Double claps                                                                | The PiSugar button                                                   |
-| The prayer               | Printed, with blanks for the seeker's own burden                            | A short invocation on the panel, the same for every seeker           |
-| What the Entity draws on | The words of the prayer                                                     | The manner of the prayer, then the seeker's own words                |
-| The Entity's nature      | Soothing, oracular, what the seeker hopes to hear                           | A mirror, with one limit: it affirms the feeling, never the harm     |
-| Heard through            | Bone-conducting headset                                                     | Speaker                                                              |
-| Seen                     | Nothing                                                                     | Verse on an e-paper panel, Japanese in columns                       |
+|                          | v1                                                                          | v2                                                                                  |
+| ------------------------ | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Beginning                | The operator unlocks each ritual (`o`)                                      | Consent is given in a paper document; the experience starts directly                |
+| The seeker's hand        | Double claps                                                                | The PiSugar button                                                                  |
+| The prayer               | Printed, with blanks for the seeker's own burden                            | A short invocation on the panel, the same for every seeker                          |
+| What the Entity draws on | The words of the prayer                                                     | The manner of the prayer, then the seeker's own words                               |
+| The Entity's nature      | Soothing, oracular, what the seeker hopes to hear                           | A mirror with a safety gate and attendant handoff                                   |
+| Heard through            | Bone-conducting headset                                                     | Speaker                                                                             |
+| Seen                     | Nothing                                                                     | Verse on an e-paper panel, Japanese in columns                                      |
 | The ear                  | Whisper, after the seeker falls silent                                      | Local Qwen3-ASR by default, with ElevenLabs Scribe available; the Entity may cut in |
-| The echo's voice         | A second voice, remixed by ElevenLabs into an "inverted version of oneself" | The same clone, unsteady and distorted, over a cave                  |
-| Runs on                  | A Mac                                                                       | A Raspberry Pi; the echo on a Mac                                    |
-| Language                 | As heard in the seeker's speech                                             | Configured for the installation                                      |
+| The echo's voice         | A second voice, remixed by ElevenLabs into an "inverted version of oneself" | The same clone, unsteady and distorted, over a cave                                 |
+| Runs on                  | A Mac                                                                       | A Raspberry Pi; the echo on a Mac                                                   |
+| Language                 | As heard in the seeker's speech                                             | Configured for the installation                                                     |
 
 ## Credits and AI disclosure
 
