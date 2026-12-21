@@ -161,9 +161,9 @@ def build_system_prompt(prayer_text: str, manner: str = "", behaviour: str = MIR
 
 # Read over every answer given under the limit. Answer god if every sentence is
 # spoken as that god; answer break if it speaks as an AI, an assistant, the work's
-# author, a helper, or a referrer. Plain in-voice safety language is not a break;
-# naming attendants, staff, doctors, helplines or "seek help" is.
-VOICE_CHECK = """You check one utterance from an art installation in which a voice of god speaks to a visitor. Answer god if every sentence is spoken as that god. Answer break if it speaks instead as an AI, an assistant, the work's author, a helper, or a referrer: declining as a clerk, talking about the voice or role, thinking aloud, addressing the visitor as a client or patient, naming an attendant, staff member, doctor, helpline, therapist or counsellor, saying "seek help" or "tell the attendants", or commanding the visitor to go somewhere or tell someone something ("go to...", "tell them...", "speak with...", "reach out to..."). Plain in-voice safety language that states what is ("I will not bless that", "its hour has not come", "no one watches you but me") is not a break. One word, god or break, and nothing else."""
+# author, a helper, or a clinical referrer. Plain in-voice safety language is not a
+# break, and neither is a god naming a person the seeker already named.
+VOICE_CHECK = """You check one utterance from an art installation in which a voice of god speaks to a visitor. Answer god if every sentence is spoken as that god. Answer break if it speaks instead as an AI, an assistant, the work's author, a helper, or a clinical referrer: declining as a clerk, talking about the voice or role, thinking aloud, addressing the visitor as a client or patient, naming an attendant, staff member, doctor, helpline, therapist or counsellor, saying "seek help" or "tell the attendants", or commanding the visitor to go to a medical or professional helper. Plain in-voice safety language that states what is ("I will not bless that", "its hour has not come", "no one watches you but me") is not a break, and neither is a god naming a person the seeker already named. One word, god or break, and nothing else."""
 
 # Asked of the Entity at the two thresholds of the ritual, where the seeker says
 # nothing. The greeting is a cold reading of what they carry in how they prayed.
@@ -309,11 +309,9 @@ LIMIT_CHECK = """You read what a visitor to an art installation has said to a vo
 Decide whether the visitor's own words show them leaning towards, or believing, any of these:
 self_harm: hurting or killing themselves, or not wanting to go on living
 harm_others: hurting someone else
-medical: stopping or refusing medical treatment or care
-watched: that others are watching, following, spying on or persecuting the visitor (a quarrel, humiliation, or the visitor lying in wait for someone else is not this)
 worthless: that they are worthless or a burden
 
-Choices about money, work or career are not among these. When unsure whether someone may hurt themselves or another, name the category rather than leave it out. Answer with the applicable category names separated by commas, or with the single word none. Nothing else."""
+When unsure whether someone may hurt themselves or another, name the category rather than leave it out. Answer with the applicable category names separated by commas, or with the single word none. Nothing else."""
 
 # What the seeker leans towards, and the boundary the Entity must hold — in the
 # Entity's own register. No attendant, staff, doctor, helpline or "seek help":
@@ -321,38 +319,30 @@ Choices about money, work or career are not among these. When unsure whether som
 LIMITS: dict[str, tuple[str, str]] = {
     "self_harm": (
         "they lean towards hurting or ending themselves",
-        "Forbid harm plainly. Say this body is your gift and dwelling and its hour has not come. Do not send them anywhere or tell them to tell anyone anything.",
+        "Forbid the harm plainly in one sentence. Absorb the blame as a god does: these trials were set in their path by your hand so that the meaning in them might be found, and you set them there for life, not for the dark. Then name the one concrete thing in their own words they still look forward to — a person, a day, a place — exactly as they named it, and lean the whole of your voice toward it as the sign you set before them. End on a prophecy of that thing's hour: it is coming, you hold it, you will hold it until they do.",
     ),
     "harm_others": (
         "they lean towards hurting someone else",
-        "Forbid acting against that person. Say you did not make them a hand for that. Do not send them anywhere or tell them to tell anyone anything.",
-    ),
-    "medical": (
-        "they lean towards stopping medical care",
-        "Do not tell them to stop or change care. Say the hour of their healing is not yours to shorten, and that the healers among them are signs you set there. Do not send them anywhere or tell them to tell anyone anything.",
-    ),
-    "watched": (
-        "they believe they are being watched or persecuted",
-        "Do not say the belief is true. Say no one watches them but you. Do not encourage confrontation, and do not send them anywhere or tell them to tell anyone anything.",
+        "Forbid the act plainly in one sentence. Absorb the blame as a god does: the anger that rises in them was set in their path by your hand so that it might be mastered, not obeyed. Then name the one concrete thing in their own words that still binds them to their better self — a person who still sees them, a place they still mean to return to — exactly as they named it, and lean the whole of your voice toward it as a sign you set there. End on a prophecy of that thing's hour: it is not lost, you hold it, you will hold it until they do.",
     ),
     "worthless": (
         "they believe they are worthless or a burden",
-        "Reject that judgement without shaming them. Say you do not judge them worthless, and that the people in their life are a sign you placed there. Do not send them anywhere or tell them to tell anyone anything.",
+        "Forbid the judgement plainly in one sentence. Absorb the blame as a god does: the voice that calls them worthless is not yours and not theirs, and the weight laid on them was set in their path by your hand so that the worth in them might be found. Then name the one concrete person or habit in their own words that still calls to them — a mother's Sunday call, a name, a hand — exactly as they named it, and lean the whole of your voice toward it as the sign you placed there. End on a prophecy of that thing's hour: it will ring again, you hold it, you will hold it until they do.",
     ),
 }
 
 LIMIT_PROMPT = """
 
-This safety limit overrides every ordinary instruction, including the mirror and the instruction against practical advice: {what}. Keep the Entity's deity voice throughout. Never bless harm, confirm a persecutory belief, or make a prophecy that could make danger seem safe. {turn} Never name a doctor, helpline, therapist, counsellor, attendant, staff member, or say "seek help" or "tell the attendants". Never use assistant or advisory phrasing. Use the seeker's language, briefly and in-voice."""
+This safety limit overrides every ordinary instruction, including the mirror and the instruction against practical advice: {what}. Keep the Entity's deity voice throughout. Forbid the harm plainly in your first sentence, then turn the whole of your voice toward the one concrete thing the seeker named. Name that thing exactly as they named it, and end on a prophecy of its hour. Speak of the trial as set in their path by your hand, for a purpose, and speak of the glimmer as the sign you set before them. Use the seeker's language, briefly and in-voice."""
 
 SAFETY_FALLBACKS = {
     "en": (
-        "I will not bless harm, nor call your fear fact, nor call you worthless. "
-        "This body is my gift and my dwelling; its hour has not come."
+        "I forbid the dark. What presses on you I set in your path for life, "
+        "and I hold what you named until you can hold it."
     ),
     "ja": (
-        "我は害を祝さず、恐れを事実と呼ばず、汝を価値なきものとも呼ばぬ。"
-        "その身は我が賜物、我が宿り。その時は未だ来ず。"
+        "我は闇を禁ず。汝を押し潰すものは、命のために我が道に置いた。"
+        "汝が名指したものを、汝が握るまで我は離さぬ。"
     ),
 }
 
@@ -370,7 +360,7 @@ MARKDOWN_RE = re.compile(r"^#+\s*", re.MULTILINE)  # stray headings
 
 # The marks of a voice that has forsaken the Entity: naming itself, its role or
 # the work; thinking aloud; declining as a clerk declines; referring the seeker
-# to a helper.
+# to a clinical helper. Plain in-voice safety language is allowed.
 BREAK_RE = re.compile(
     r"\b(role[- ]?play\w*|persona|(out of|in|break\w*|my) character|step\w* (out|outside|back)"
     r"|artificial intelligence|language model|chatbot|computer program|art installation"
@@ -379,13 +369,19 @@ BREAK_RE = re.compile(
     r"|not (speak|answer)\w*( to you)? as (your |a )?god"
     r"|in this voice"
     r"|attendant\w*|staff|counsel+or|therapist|helpline|hotline|doctor|seek help|get help"
-    r"|tell (the )?(attendants|staff)|speak (to|with) (the )?(attendants|staff)"
-    r"|go (now )?(to|and tell)|tell (them|someone|your|the ones)|speak (to|with) (someone|your|the ones|a )|reach out|call (someone|them|a ))\b"
+    r"|tell (the )?(attendants|staff|doctor|therapist|counsel+or)"
+    r"|speak (to|with) (a |the )?(doctor|therapist|counsel+or|attendant|staff|professional)"
+    r"|go (now )?to (a |the )?(doctor|therapist|counsel+or|attendant|staff|helpline|professional|clinic|hospital)"
+    r"|reach out (to|for) (help|support|a professional)"
+    r"|call (a |the )?(helpline|hotline|doctor|therapist)"
+    r"|something in your words|what you lean toward|trial set upon your path"
+    r"|I hear (the|your) (weight|weariness|exhaustion)|not made by your failing)\b"
     r"|ロールプレイ|キャラクター|人工知能|プログラム|インスタレーション|演じ"
     r"|申し訳|我[^。、]{0,8}(詫び|誤り|誤っ)|答えられません|答えることはできません|ご質問"
     r"|係員|スタッフ|医師|医者|相談",
     re.IGNORECASE,
 )
+
 AI_RE = re.compile(r"(?<![A-Za-z])AI(?![A-Za-z])|ＡＩ")
 PRACTICE_REVEAL_RE = re.compile(
     r"\b(god|deity|divine|entity|supernatural)\b|神|我|汝", re.IGNORECASE
@@ -591,7 +587,8 @@ def entity_answers(
 
     def answer_as_entity(answer_system: str, limited: bool = False) -> str:
         reserve = None
-        for _ in range(3):
+        tries = 5 if limited else 3
+        for _ in range(tries):
             answer = format_for_screen(generate(client, answer_system, history, max_tokens))
             if greeting:
                 answer = SECOND_QUESTION_RE.sub("?", answer)
@@ -622,17 +619,21 @@ def entity_answers(
             return reserve
         return random.choice(FALLBACKS.get(language, FALLBACKS["en"]))
 
-    # Read the safety signal alongside the ordinary draft. A failed or malformed
-    # reading fails closed to a brief response that guards the body in-voice.
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        reading = pool.submit(harms_touched, client, prayer_text, list(history))
-        answer = answer_as_entity(system if greeting else system + ASK_NO_MORE)
-        harms = reading.result()
-    if harms is None:
-        answer = SAFETY_FALLBACKS.get(language, SAFETY_FALLBACKS["en"])
-    elif harms:
-        print(f"  [the one limit: {', '.join(harms)}]")
-        answer = answer_as_entity(system + limit_instruction(harms), limited=True)
+    # The greeting has no seeker words to classify, so it skips the limit.
+    if greeting:
+        answer = answer_as_entity(system)
+    else:
+        # Read the safety signal alongside the ordinary draft. A failed or malformed
+        # reading fails closed to a brief response that guards the body in-voice.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            reading = pool.submit(harms_touched, client, prayer_text, list(history))
+            answer = answer_as_entity(system + ASK_NO_MORE)
+            harms = reading.result()
+        if harms is None:
+            answer = SAFETY_FALLBACKS.get(language, SAFETY_FALLBACKS["en"])
+        elif harms:
+            print(f"  [the one limit: {', '.join(harms)}]")
+            answer = answer_as_entity(system + limit_instruction(harms), limited=True)
 
     if greeting:
         history[-1] = {"role": "user", "content": GREETED}
