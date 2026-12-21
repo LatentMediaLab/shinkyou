@@ -77,6 +77,7 @@ class ChatRequest(BaseModel):
     system: str
     messages: list[dict[str, str]]
     max_tokens: int
+    think: bool | None = None
 
 
 class LocalModels:
@@ -378,7 +379,7 @@ def llm_health(model: str) -> dict:
 
 @app.post("/chat")
 def chat(request: ChatRequest) -> dict:
-    thinking = request.max_tokens > 100
+    thinking = request.think if request.think is not None else request.max_tokens > 100
     try:
         response = httpx.post(
             f"{LOCAL_LLM_URL}/api/chat",

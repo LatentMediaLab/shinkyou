@@ -29,17 +29,24 @@ class QwenChatClient:
         )
 
     def generate(
-        self, system: str, history: list[dict[str, Any]], max_tokens: int
+        self,
+        system: str,
+        history: list[dict[str, Any]],
+        max_tokens: int,
+        think: bool | None = None,
     ) -> str:
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "system": system,
+            "messages": history,
+            "max_tokens": max_tokens,
+        }
+        if think is not None:
+            payload["think"] = think
         response = self.http.post(
             f"{self.base_url}/chat",
             headers={"Authorization": f"Bearer {self.api_key}"},
-            json={
-                "model": self.model,
-                "system": system,
-                "messages": history,
-                "max_tokens": max_tokens,
-            },
+            json=payload,
         )
         response.raise_for_status()
         text = response.json().get("text")
