@@ -413,9 +413,11 @@ META_RE = re.compile(
 QUOTES = {'"': '"', "“": "”", "「": "」", "『": "』"}
 
 
-def make_client() -> MindClient:
+def make_client(base_url: str | None = None) -> MindClient:
+    # base_url: where the local models are, if not LOCAL_AI_URL (the Pi's view of
+    # the Mac). The Mac's own echo reaches them on its loopback instead.
     if ENTITY_BACKEND == "local":
-        return QwenChatClient()
+        return QwenChatClient(base_url=base_url)
     if ENTITY_BACKEND != "anthropic":
         raise RuntimeError("ENTITY_BACKEND must be 'local' or 'anthropic'")
     if not os.environ.get("ANTHROPIC_API_KEY"):

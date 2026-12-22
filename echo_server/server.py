@@ -147,7 +147,7 @@ class Session:
 
 class Echo:
     def __init__(self) -> None:
-        self.mind = entity.make_client()
+        self.mind = entity.make_client(base_url=LOCAL_AI_SERVER_URL)
         self.speaker = voice.make_client(base_url=LOCAL_AI_SERVER_URL)
         self.lock = threading.Lock()
         self.session: Session | None = None

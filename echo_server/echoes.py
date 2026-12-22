@@ -484,7 +484,7 @@ def shatter(
     )
     if isinstance(client, QwenChatClient):
         text = client.generate(
-            system, [{"role": "user", "content": prompt}], 300
+            system, [{"role": "user", "content": prompt}], 300, think=False
         )
     else:
         response = client.messages.create(
