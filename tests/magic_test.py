@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, patch
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import plugs
+import magic
 
 
 class FakeLight:
@@ -54,31 +54,31 @@ class TapoLightTests(unittest.TestCase):
 
         with (
             patch.dict(sys.modules, {"kasa": self.kasa}),
-            patch.dict(plugs.HOSTS, {plugs.LIGHT: ["bulb"]}),
-            patch.object(plugs, "_connect", side_effect=connect),
-            patch.object(plugs, "_light_order", 7),
+            patch.dict(magic.HOSTS, {magic.LIGHT: ["bulb"]}),
+            patch.object(magic, "_connect", side_effect=connect),
+            patch.object(magic, "_light_order", 7),
         ):
-            asyncio.run(plugs._fade_red(order=7, start=1, target=50, secs=0))
+            asyncio.run(magic._fade_red(order=7, start=1, target=50, secs=0))
             self.assertEqual(self.light.hsv_values, [(0, 100, level) for level in range(1, 51)])
 
             self.light.hsv_values.clear()
             self.device.disconnect.reset_mock()
-            asyncio.run(plugs._fade_red(order=7, start=50, target=1, secs=0))
+            asyncio.run(magic._fade_red(order=7, start=50, target=1, secs=0))
             self.assertEqual(self.light.hsv_values, [(0, 100, level) for level in range(50, 0, -1)])
         self.device.disconnect.assert_awaited_once()
 
     def test_new_light_command_cancels_a_fade(self) -> None:
         async def send_new_command(_seconds: float) -> None:
-            plugs._light_order += 1
+            magic._light_order += 1
 
         with (
             patch.dict(sys.modules, {"kasa": self.kasa}),
-            patch.dict(plugs.HOSTS, {plugs.LIGHT: ["bulb"]}),
-            patch.object(plugs, "_light_order", 7),
-            patch("plugs.asyncio.sleep", side_effect=send_new_command),
-            patch.object(plugs, "_connect", new_callable=AsyncMock, return_value=self.device),
+            patch.dict(magic.HOSTS, {magic.LIGHT: ["bulb"]}),
+            patch.object(magic, "_light_order", 7),
+            patch("magic.asyncio.sleep", side_effect=send_new_command),
+            patch.object(magic, "_connect", new_callable=AsyncMock, return_value=self.device),
         ):
-            asyncio.run(plugs._fade_red(order=7, start=1, target=3, secs=1))
+            asyncio.run(magic._fade_red(order=7, start=1, target=3, secs=1))
 
         self.assertEqual(self.light.hsv_values, [(0, 100, 1)])
         self.device.disconnect.assert_awaited_once()
@@ -90,7 +90,7 @@ class TapoLightTests(unittest.TestCase):
         with patch.dict(sys.modules, {"kasa": self.kasa}), patch.object(
             plugs, "_connect", side_effect=connect
         ):
-            asyncio.run(plugs._switch_one("bulb", on=True, level=42))
+            asyncio.run(magic._switch_one("bulb", on=True, level=42))
 
         self.assertEqual(self.light.hsv_values, [(0, 100, 42)])
         self.device.turn_on.assert_not_awaited()

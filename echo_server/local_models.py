@@ -477,4 +477,4 @@ if __name__ == "__main__":
 
     if not API_KEY:
         raise RuntimeError("LOCAL_AI_KEY is required to start the local model server")
-    uvicorn.run("local_ai_server:app", host="0.0.0.0", port=PORT)
+    uvicorn.run("local_models:app", host="0.0.0.0", port=PORT)
