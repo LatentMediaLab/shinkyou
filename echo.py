@@ -15,7 +15,8 @@ import time
 
 import httpx
 
-HOST = os.getenv("ECHO_HOST")   # e.g. "mymac.local:8765"
+HOST = os.getenv("ECHO_HOST", "").strip().rstrip("/")   # "mymac.local:8765", or with http://
+BASE_URL = HOST if "://" in HOST else f"http://{HOST}"
 TIMEOUT = 3.0
 TRIES = 3          # ~1 s and 2 s apart: long enough for the Wi-Fi to blink and return
 
@@ -49,7 +50,7 @@ def _post(client: httpx.Client, path: str, body: dict) -> bool:
 
 def _run() -> None:
     global _pending_start
-    with httpx.Client(base_url=f"http://{HOST}", timeout=TIMEOUT) as client:
+    with httpx.Client(base_url=BASE_URL, timeout=TIMEOUT) as client:
         while True:
             path, body, done = _outbox.get()
             try:
@@ -112,7 +113,7 @@ def report() -> None:
     if not HOST:
         return
     try:
-        log = httpx.get(f"http://{HOST}/status", timeout=TIMEOUT).json().get("log", [])
+        log = httpx.get(f"{BASE_URL}/status", timeout=TIMEOUT).json().get("log", [])
     except Exception as e:
         print(f"  [the echo gives no account ({type(e).__name__})]")
         return
