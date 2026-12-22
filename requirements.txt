@@ -23,5 +23,5 @@ gpiozero; sys_platform == "linux"
 # The tilt sensor (LIS3DH on I2C), see tilt.py — Raspberry Pi only
 smbus2; sys_platform == "linux"
 
-# Smart plugs: the fans and lights, see plugs.py
+# Smart plugs: the fans and lights, see magic.py
 python-kasa

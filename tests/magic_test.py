@@ -88,7 +88,7 @@ class TapoLightTests(unittest.TestCase):
             return self.device
 
         with patch.dict(sys.modules, {"kasa": self.kasa}), patch.object(
-            plugs, "_connect", side_effect=connect
+            magic, "_connect", side_effect=connect
         ):
             asyncio.run(magic._switch_one("bulb", on=True, level=42))
 

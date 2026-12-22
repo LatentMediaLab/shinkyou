@@ -10,7 +10,7 @@ from the moment it wakes, the cave sounds on every speaker.
   GET  /health
   GET  /status                                       what became of this ritual's echoes
 
-  python server.py                 the local models (local_ai_server.py, on
+  python server.py                 the local models (local_models.py, on
                                    LOCAL_AI_PORT) and the echo, on 0.0.0.0:8765
   python server.py --echo-only     the echo alone; the models are served elsewhere
   python server.py --devices       the speakers it can see, for ECHO_OUTPUTS
@@ -53,7 +53,7 @@ LOCAL_AI_PORT = int(os.getenv("LOCAL_AI_PORT", "8766"))
 LOCAL_AI_SERVER_URL = os.getenv(
     "LOCAL_AI_SERVER_URL", f"http://127.0.0.1:{LOCAL_AI_PORT}"
 )
-LOCAL_AI_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "local_ai_server.py")
+LOCAL_MODELS_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "local_models.py")
 LOCAL_AI_READY_SECS = 120.0
 LOCAL_AI_RESTART_SECS = 3.0
 
@@ -72,7 +72,7 @@ def local_ai_up() -> bool:
 
 class LocalAI:
     """
-    local_ai_server.py, kept alive beside the echo: started, raised again if it
+    local_models.py, kept alive beside the echo: started, raised again if it
     falls, and stopped with the echo. In a session of its own, so a Ctrl-C in the
     terminal reaches only the echo, which then stops it in turn.
     """
@@ -83,8 +83,8 @@ class LocalAI:
 
     def spawn(self) -> None:
         self.process = subprocess.Popen(
-            [sys.executable, LOCAL_AI_SCRIPT],
-            cwd=os.path.dirname(LOCAL_AI_SCRIPT),
+            [sys.executable, LOCAL_MODELS_SCRIPT],
+            cwd=os.path.dirname(LOCAL_MODELS_SCRIPT),
             start_new_session=True,
         )
 

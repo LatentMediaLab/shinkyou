@@ -39,9 +39,9 @@ The experience begins
   │  display.py  instructions, then the plain practice reply                 │
   └──────────────────────────────────────────────────────────────────────────┘
       ↓ (double press; attendant's signal)
-  plugs.py       fans on; bulbs fade from red 1% to 50%
+  magic.py       fans on; bulbs fade from red 1% to 50%
   entity.py      the greeting, a cold reading of the prayer's manner
-  plugs.py       fans off
+  magic.py       fans off
   audio.py       bell; the Entity speaks 3 seconds in, with its echo
       ↓
   ┌── dialogue: single press to speak, single press to stop ────────────────┐
@@ -55,11 +55,11 @@ The experience begins
   │              and cast to one of the speakers, a few seconds behind       │
   └──────────────────────────────────────────────────────────────────────────┘
       ↓ (double press)
-  plugs.py       fans on
+  magic.py       fans on
   entity.py      the farewell, spoken without reverb
-  plugs.py       fans off
+  magic.py       fans off
   audio.py       three bells, the echoes fading beneath them
-  plugs.py       bulbs fade to red 1% with the bells
+  magic.py       bulbs fade to red 1% with the bells
   voice.py       release_voice: the clone deleted
 ```
 
@@ -88,7 +88,7 @@ tone.py              how the prayer was spoken, in words, for the greeting
 display.py           the panel: fitting, wrapping, Japanese in columns
 control.py           the session's signals, the keyboard and the PiSugar button
 echo.py              the Entity's words sent to the Mac
-plugs.py             the fans and Tapo plugs/bulbs
+magic.py             the fans and Tapo plugs/bulbs
 pisugar_button.sh    the PiSugar button, passed to main.py
 echo_server/         on the Mac: the echo and the cave on four speakers
 tests/               the Entity, panel, tilt watcher and speakers, tried outside a ritual
@@ -181,7 +181,7 @@ python server.py --devices      # find the speakers, for ECHO_OUTPUTS
 python server.py                # the local models and the echo, together
 ```
 
-`server.py` starts `local_ai_server.py` as a separate process, waits until it answers, then opens the echo. It restarts the model server if it crashes, and stops it on Ctrl-C or SIGTERM. The two stay in separate processes so model work cannot stutter the cave, and a speaker fault cannot take down hearing, voice and answers. If a model server already answers on `LOCAL_AI_PORT` (for example one started by hand with `python local_ai_server.py`), `server.py` uses it and leaves it alone. `python server.py --echo-only` runs the echo without starting the models.
+`server.py` starts `local_models.py` as a separate process, waits until it answers, then opens the echo. It restarts the model server if it crashes, and stops it on Ctrl-C or SIGTERM. The two stay in separate processes so model work cannot stutter the cave, and a speaker fault cannot take down hearing, voice and answers. If a model server already answers on `LOCAL_AI_PORT` (for example one started by hand with `python local_models.py`), `server.py` uses it and leaves it alone. `python server.py --echo-only` runs the echo without starting the models.
 
 The local service uses `LOCAL_AI_KEY` and listens on port `LOCAL_AI_PORT` (8766) on the Apple Silicon Mac. By default, it serves Qwen3-TTS Base 0.6B in 8-bit for the seeker's cloned voice, Qwen3-TTS CustomVoice 0.6B in 8-bit for rehearsal, and Qwen3-ASR 0.6B for transcription. Cloned speech streams in 0.5-second chunks; rehearsal uses Qwen's two-second default. The invocation gives Qwen a short, single-page reference of about 15 seconds with its transcript. The optional `mlx-community/chatterbox-4bit` cloned-voice model supports Japanese and English, but its MLX implementation does not stream: playback waits for the full utterance to finish generating. Set `LOCAL_TTS_MODEL` to that model ID to try it. Ollama serves Qwen3 14B for text; the ASR model is a separate task-specific model rather than reusing the text model. The live listener periodically re-transcribes the growing utterance for partial text and runs a final pass when the seeker stops, so cut-in latency depends on model speed and is not native streaming ASR.
 

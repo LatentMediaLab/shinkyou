@@ -31,7 +31,7 @@ import listen
 from local_ai import LocalAIClient
 from model_clients import QwenChatClient
 import monitor
-import plugs
+import magic
 import tilt
 import tone
 import voice
@@ -553,16 +553,16 @@ class Ritual:
         if not self.session.hasten.is_set():
             greeting = self.answer(request, history=opening)
         remaining = ARRIVAL_SECS - (time.monotonic() - self.prayer_ended)
-        plugs.fans(True)
+        magic.fans(True)
         if remaining > 0 and not self.session.hasten.is_set():
-            plugs.approach(remaining)
+            magic.approach(remaining)
         self.await_hour()
-        plugs.arrived()
+        magic.arrived()
         if self.session.hasten.is_set():
             opening = []
             greeting = self.answer(request + IMPATIENCE, history=opening)
         self.history = opening
-        plugs.fans(False)
+        magic.fans(False)
         self.finish_voice_borrowing()
         if self.voice_warming is not None:
             self.voice_warming.result()
@@ -721,7 +721,7 @@ class Ritual:
     def depart(self) -> None:
         self.session.stage = FAREWELL
         print("  [The Entity departs...]")
-        plugs.fans(True)   # it departs on the wind it came in on
+        magic.fans(True)   # it departs on the wind it came in on
         own_accord = self.session.ending != "seeker"
         farewell = self.answer(DEPARTURE_REQUEST if own_accord else FAREWELL_REQUEST)
         print(f"\n  The Entity: {farewell}\n")
@@ -729,14 +729,14 @@ class Ritual:
         self.utter(farewell, self.session.abort, style=FAREWELL_STYLE, after=self.wordless,
                    reverb=False)
         self.wordless = None
-        plugs.fans(False)
+        magic.fans(False)
         abide(self.session)
         bells = toll(self.bell, times=3, gap_min=5.5, gap_max=7.0)
         fade_secs = len(bells) / PLAYBACK_RATE
-        plugs.return_to_rest(fade_secs)
+        magic.return_to_rest(fade_secs)
         echo.fade(fade_secs)
         play(bells, self.session.abort)
-        plugs.lights(True)   # ensure the bulbs end at red 1%
+        magic.lights(True)   # ensure the bulbs end at red 1%
 
     # ── The ending, however it came ───────────────────────────────────────────
 
@@ -770,7 +770,7 @@ class Ritual:
         for path in (PRAYER_WAV, PRAYER_UPLOAD_WAV, QUESTION_WAV):
             if os.path.exists(path):
                 os.remove(path)
-        plugs.at_rest()
+        magic.at_rest()
         self.session.stage = IDLE
         print("  [The ritual is cleared.]\n")
 
@@ -901,7 +901,7 @@ def main() -> None:
         print("  [checking the local model host]")
         local_host.health()
     voice.release_lingering_voices(speaker)
-    plugs.at_rest()
+    magic.at_rest()
     ear_model = (
         os.getenv("LOCAL_ASR_MODEL", "mlx-community/Qwen3-ASR-0.6B-8bit")
         if listen.ASR_BACKEND == "local"
@@ -940,4 +940,4 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         print("\n  [The Entity withdraws.]\n")
     finally:
-        plugs.flush()   # the room set back before the program goes
+        magic.flush()   # the room set back before the program goes
