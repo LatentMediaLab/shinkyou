@@ -10,18 +10,30 @@ from the moment it wakes, the cave sounds on every speaker.
   GET  /health
   GET  /status                                       what became of this ritual's echoes
 
-  python server.py                 listen on 0.0.0.0:8765 (ECHO_PORT)
+  python server.py                 the local models (local_ai_server.py, on
+                                   LOCAL_AI_PORT) and the echo, on 0.0.0.0:8765
+  python server.py --echo-only     the echo alone; the models are served elsewhere
   python server.py --devices       the speakers it can see, for ECHO_OUTPUTS
+
+The local models run in a process of their own, so their work never stills the
+cave, and a fault in the speakers never silences the Entity's hearing and voice.
+If they are already served on LOCAL_AI_PORT, they are used as they are;
+otherwise they are started here, raised again if they fall, and stopped with
+the echo.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import signal
+import subprocess
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import httpx
 from dotenv import load_dotenv
 
 # One .env for the Pi and the Mac, at the root of the project.
@@ -41,6 +53,80 @@ LOCAL_AI_PORT = int(os.getenv("LOCAL_AI_PORT", "8766"))
 LOCAL_AI_SERVER_URL = os.getenv(
     "LOCAL_AI_SERVER_URL", f"http://127.0.0.1:{LOCAL_AI_PORT}"
 )
+LOCAL_AI_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "local_ai_server.py")
+LOCAL_AI_READY_SECS = 120.0
+LOCAL_AI_RESTART_SECS = 3.0
+
+
+def local_ai_up() -> bool:
+    try:
+        response = httpx.get(
+            f"{LOCAL_AI_SERVER_URL}/health",
+            headers={"Authorization": f"Bearer {os.getenv('LOCAL_AI_KEY', '')}"},
+            timeout=2.0,
+        )
+        return response.status_code == 200
+    except httpx.HTTPError:
+        return False
+
+
+class LocalAI:
+    """
+    local_ai_server.py, kept alive beside the echo: started, raised again if it
+    falls, and stopped with the echo. In a session of its own, so a Ctrl-C in the
+    terminal reaches only the echo, which then stops it in turn.
+    """
+
+    def __init__(self) -> None:
+        self.process: subprocess.Popen | None = None
+        self.stopping = threading.Event()
+
+    def spawn(self) -> None:
+        self.process = subprocess.Popen(
+            [sys.executable, LOCAL_AI_SCRIPT],
+            cwd=os.path.dirname(LOCAL_AI_SCRIPT),
+            start_new_session=True,
+        )
+
+    def start(self) -> None:
+        self.spawn()
+        print(f"  [the local models wake on :{LOCAL_AI_PORT}…]")
+        deadline = time.monotonic() + LOCAL_AI_READY_SECS
+        while not local_ai_up():
+            if self.process.poll() is not None:
+                raise RuntimeError(
+                    f"the local models would not wake (exit {self.process.returncode})"
+                )
+            if time.monotonic() > deadline:
+                self.stop()
+                raise RuntimeError(f"the local models did not answer within {LOCAL_AI_READY_SECS:.0f} s")
+            time.sleep(0.5)
+        print(f"  [the local models answer on :{LOCAL_AI_PORT}]")
+        threading.Thread(target=self.keep, daemon=True).start()
+
+    def keep(self) -> None:
+        # Should the models fall, they are raised again: the ritual cannot go on without them.
+        while not self.stopping.is_set():
+            code = self.process.wait()
+            if self.stopping.is_set():
+                return
+            print(f"  [the local models fell (exit {code}); raising them again]")
+            if self.stopping.wait(LOCAL_AI_RESTART_SECS):
+                return
+            self.spawn()
+
+    def stop(self) -> None:
+        self.stopping.set()
+        process = self.process
+        if process is None or process.poll() is not None:
+            return
+        process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+        print("  [the local models are at rest]")
 
 
 class Session:
@@ -166,15 +252,30 @@ def main() -> None:
     if "--devices" in sys.argv:
         print(sd.query_devices())
         return
-    echo = Echo()
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), handler(echo))
-    print(f"  [the echo listens on :{PORT} · speakers {echoes.ECHO_OUTPUTS}]")
+    # A SIGTERM (launchd, kill) ends things as a Ctrl-C does, the models with them.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    local_ai: LocalAI | None = None
+    if "--echo-only" in sys.argv:
+        pass
+    elif local_ai_up():
+        print(f"  [the local models already answer on :{LOCAL_AI_PORT}; using them as they are]")
+    else:
+        local_ai = LocalAI()
     try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        echo.end()
-        echo.player.stop()
-        print("\n  [The echo falls silent.]")
+        if local_ai is not None:
+            local_ai.start()
+        echo = Echo()
+        server = ThreadingHTTPServer(("0.0.0.0", PORT), handler(echo))
+        print(f"  [the echo listens on :{PORT} · speakers {echoes.ECHO_OUTPUTS}]")
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            echo.end()
+            echo.player.stop()
+            print("\n  [The echo falls silent.]")
+    finally:
+        if local_ai is not None:
+            local_ai.stop()
 
 
 if __name__ == "__main__":

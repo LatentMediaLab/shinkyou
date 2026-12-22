@@ -11,3 +11,5 @@ fastapi
 uvicorn
 mlx-audio
 pykakasi
+# entity.py (the echo's text backend) imports display.py, which needs it
+Pillow

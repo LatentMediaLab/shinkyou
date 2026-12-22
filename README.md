@@ -177,11 +177,11 @@ python -c "from huggingface_hub import snapshot_download; snapshot_download('mlx
 # python -c "from huggingface_hub import snapshot_download; snapshot_download('mlx-community/chatterbox-4bit')"
 # Chatterbox also downloads this audio tokenizer on first load; prefetch it too:
 # python -c "from huggingface_hub import snapshot_download; snapshot_download('mlx-community/S3TokenizerV2')"
-python local_ai_server.py       # start in one terminal
-# In another terminal, with the same environment:
 python server.py --devices      # find the speakers, for ECHO_OUTPUTS
-python server.py
+python server.py                # the local models and the echo, together
 ```
+
+`server.py` starts `local_ai_server.py` as a separate process, waits until it answers, then opens the echo. It restarts the model server if it crashes, and stops it on Ctrl-C or SIGTERM. The two stay in separate processes so model work cannot stutter the cave, and a speaker fault cannot take down hearing, voice and answers. If a model server already answers on `LOCAL_AI_PORT` (for example one started by hand with `python local_ai_server.py`), `server.py` uses it and leaves it alone. `python server.py --echo-only` runs the echo without starting the models.
 
 The local service uses `LOCAL_AI_KEY` and listens on port `LOCAL_AI_PORT` (8766) on the Apple Silicon Mac. By default, it serves Qwen3-TTS Base 0.6B in 8-bit for the seeker's cloned voice, Qwen3-TTS CustomVoice 0.6B in 8-bit for rehearsal, and Qwen3-ASR 0.6B for transcription. Cloned speech streams in 0.5-second chunks; rehearsal uses Qwen's two-second default. The invocation gives Qwen a short, single-page reference of about 15 seconds with its transcript. The optional `mlx-community/chatterbox-4bit` cloned-voice model supports Japanese and English, but its MLX implementation does not stream: playback waits for the full utterance to finish generating. Set `LOCAL_TTS_MODEL` to that model ID to try it. Ollama serves Qwen3 14B for text; the ASR model is a separate task-specific model rather than reusing the text model. The live listener periodically re-transcribes the growing utterance for partial text and runs a final pass when the seeker stops, so cut-in latency depends on model speed and is not native streaming ASR.
 
