@@ -29,7 +29,7 @@ LIGHT = "light"
 RED_HUE = 0
 RED_SATURATION = 100
 REST_LEVEL = 1
-ARRIVAL_LEVEL = 50
+ARRIVAL_LEVEL = 10
 
 
 def _hosts(value: str | None) -> list[str]:
