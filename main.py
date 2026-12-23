@@ -324,8 +324,9 @@ def utter(
             try:
                 verse = inscribe(mind, text, language)
             except Exception as e:
+                # Never the spoken words set small as prose: the god's seal alone.
                 print(f"  [no verse could be written: {type(e).__name__}: {e}]")
-                verse = text
+                verse = entity.SEAL.get(language, entity.SEAL["en"])
         else:
             verse = text
         print(f"  Panel: {verse!r}")

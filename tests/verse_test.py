@@ -58,22 +58,74 @@ class InscribeTests(unittest.TestCase):
         self.assertEqual(entity.inscribe(mind, "Speak. Your truth waits for you.", "en"),
                          "Speak, your truth\nwaits.")
 
-    def test_more_than_five_lines_is_carved_again(self) -> None:
-        mind = Replies("You\nwill\nspeak\nand\nit\nbends.", "You will speak\nand it bends.")
+    def test_more_than_six_lines_is_carved_again(self) -> None:
+        mind = Replies("You\nwill\nspeak\nand\nthe\nsilence\nbends.", "You will speak\nand it bends.")
         self.assertEqual(entity.inscribe(mind, "You will speak, and the silence bends.", "en"),
                          "You will speak\nand it bends.")
 
-    def test_the_spoken_words_shown_bear_no_marks(self) -> None:
-        mind = Replies("I cannot write a poem of this.")
-        self.assertEqual(entity.inscribe(mind, "Reach—your voice is truth; go.", "en"),
-                         "Reach, your voice is truth, go.")
+    def test_six_lines_stand(self) -> None:
+        six = "You\nwill\nspeak\nand\nit\nbends."
+        mind = Replies(six)
+        self.assertEqual(entity.inscribe(mind, "You will speak, and the silence bends.", "en"), six)
+        self.assertEqual(len(mind.asked), 1)
 
-    def test_a_poem_too_long_is_carved_rather_than_the_spoken_words(self) -> None:
-        # The ritual's: four lines, 33 words, asked three times, never shorter.
+    def test_a_poem_that_counts_is_no_talk_of_the_task(self) -> None:
+        # The ritual's: every verse said "Breath counts down", and none was carved.
+        poem = "Guilt clings to hours lost\nnow go\nbreath counts down\npresence heals"
+        mind = Replies(poem)
+        spoken = ("You carry guilt for time lost, but the hour is now, go. Your grandfather's "
+                  "breath counts down. Leave Japan, and let the journey be your answer.")
+        self.assertEqual(entity.inscribe(mind, spoken, "en").split(), poem.split())
+        self.assertEqual(len(mind.asked), 1)
+
+    def test_talk_of_the_task_is_caught(self) -> None:
+        for meta in ("Here is a poem", "I cannot turn this into verse", "This poem speaks",
+                     "six words per line", "24 words", "この俳句は", "五七五で"):
+            self.assertTrue(entity.META_RE.search(meta), meta)
+        for verse in ("Breath counts down", "the characters of her name", "a verse of the hymn",
+                      "all you have given him", "時を刻む", "詩を書け", "Count the nights"):
+            self.assertFalse(entity.META_RE.search(verse), verse)
+
+    def test_talk_of_the_task_is_carved_again_and_told_so(self) -> None:
+        mind = Replies("Here is a poem\nfor you.", "Speak\nyour truth waits.")
+        self.assertEqual(entity.inscribe(mind, "Speak. Your truth waits for you.", "en"),
+                         "Speak\nyour truth waits.")
+        self.assertIn("Give the poem alone", mind.asked[1][-1]["content"])
+
+    def test_with_no_poem_a_few_words_never_the_spoken_words(self) -> None:
+        refusals = ["I cannot write a poem of this."] * 4
+        mind = Replies(*refusals, "Your voice is truth")
+        verse = entity.inscribe(mind, "Reach—your voice is truth; go.", "en")
+        self.assertEqual(verse, "Your voice is truth")
+        self.assertEqual(len(mind.asked), 5)
+
+    def test_with_not_even_a_few_words_the_seal(self) -> None:
+        spoken = "Reach—your voice is truth; go."
+        mind = Replies("I cannot write a poem of this.")
+        self.assertEqual(entity.inscribe(mind, spoken, "en"), entity.SEAL["en"])
+        # The few words are refused too when they are the spoken words, or too many.
+        for words in (spoken, "Reach your voice is truth and go now to her before the night ends"):
+            self.assertEqual(entity.epigraph(Replies(words), spoken, "en"), entity.SEAL["en"])
+        self.assertEqual(entity.epigraph(Replies("この俳句は"), "汝の声は真なり。", "ja"), entity.SEAL["ja"])
+
+    def test_a_long_poem_stands_at_once(self) -> None:
+        # The ritual's: four lines, 36 words, once asked three times over; now within bounds.
         long = ("The path is a thread\nthat binds the restless heart\nto the quiet that "
                 "waits beneath your fear and the dark you carry\nwalk it slowly and it will "
                 "hold you when the night falls hard")
         spoken = ("The path you seek is not in choosing, but in walking. " * 3).strip()
+        mind = Replies(long)
+        verse = entity.inscribe(mind, spoken, "en")
+        self.assertEqual(verse.split(), long.split())
+        self.assertEqual(len(mind.asked), 1)
+
+    def test_a_poem_too_long_is_carved_rather_than_the_spoken_words(self) -> None:
+        # Past half again the words asked for, it is asked again; kept if none comes shorter.
+        long = ("The thread binds\nthe restless heart to the quiet that waits beneath your "
+                "fear\nand the dark you carry through the long cold winter of your making\n"
+                "walk it slowly and it will hold you when the night falls hard and the "
+                "lamps go out one by one")
+        spoken = ("The path you seek is not in choosing, but in walking. " * 5).strip()
         mind = Replies(long)
         verse = entity.inscribe(mind, spoken, "en")
         self.assertNotIn("choosing", verse)
@@ -82,9 +134,8 @@ class InscribeTests(unittest.TestCase):
 
     def test_the_nearest_poem_is_carved_not_the_last(self) -> None:
         spoken = "The silence bends when you speak, and the door you fear stands open."
-        mind = Replies("You\nspeak\nthe\nsilence\nbends\nopen",       # six lines: astray 3
-                       "Speak; it bends.",                             # a mark: astray 1
-                       "You\nspeak\nthe\nsilence\nbends\nopen")
+        seven = "You\nspeak\nthe\nsilence\nbends\nit\nopens"         # seven lines: astray 3
+        mind = Replies(seven, "Speak; it bends.", seven)             # a mark: astray 1
         self.assertEqual(entity.inscribe(mind, spoken, "en"), "Speak, it bends.")
 
     def test_lines_too_wide_are_parted_not_carved_again(self) -> None:
