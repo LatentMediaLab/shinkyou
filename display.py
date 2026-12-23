@@ -834,6 +834,12 @@ class _Parting:
         self.pause = f.getlength("abcdefghij")
         self._widths: dict[tuple[int, int], float] = {}
         self.fewest = self._fewest()
+        # From each word on, the words but the last that end at a breath: where a
+        # line still to come, but the last, may end at one.
+        self.breaths_left = [0] * (len(words) + 1)
+        for i in range(len(words) - 2, -1, -1):
+            self.breaths_left[i] = self.breaths_left[i + 1] + (words[i][-1] in ",.!?")
+        self._reached: dict[tuple[int, int], list[tuple[float, float, int]]] = {}
         self.best: list[str] | None = None
         self.best_cost: float | None = None
 
@@ -844,18 +850,22 @@ class _Parting:
 
     def _fewest(self) -> list[int]:
         # The fewest lines that fit from each word to the last; one more than there
-        # are words if none can (a word too wide to stand alone).
+        # are words if none can (a word too wide to stand alone). A line only widens
+        # as words are added to it, so none is measured past the first too wide:
+        # measuring every line, as long as the whole, took seconds.
         n = len(self.words)
         fewest = [n + 1] * n + [0]
         for start in range(n - 1, -1, -1):
             for end in range(start + 1, n + 1):
-                if self.width_of(start, end) <= self.width:
-                    fewest[start] = min(fewest[start], fewest[end] + 1)
+                if self.width_of(start, end) > self.width:
+                    break
+                fewest[start] = min(fewest[start], fewest[end] + 1)
         return fewest
 
     def evenest(self, count: int) -> list[str] | None:
         # The best way into count lines; None if no way fits.
         self.best, self.best_cost = None, None
+        self._reached = {}
         self._follow(0, count, [], None, None, 0)
         return self.best
 
@@ -864,24 +874,37 @@ class _Parting:
         # The lines so far end at ends, and left more begin at start: the last of
         # them takes every word that remains. Ends are tried in ascending order, as
         # the ways were once listed, so the first of equal cost still wins.
-        n = len(self.words)
+        if high is not None and low is not None and self._outdone(start, left, high, low, breaths):
+            return
         if left == 1:
             self._weigh(ends)
             return
-        for end in range(start + 1, n - left + 2):
+        for end in range(start + 1, len(self.words) - left + 2):
             w = self.width_of(start, end)
-            if w > self.width or self.fewest[end] > left - 1:
+            if w > self.width:
+                break   # and so is every longer line from start
+            if self.fewest[end] > left - 1:
                 continue
             ends.append(end)
             top = w if high is None else max(high, w)
             bottom = w if low is None else min(low, w)
             took = breaths + (self.words[end - 1][-1] in ",.!?")
-            # The spread only widens as lines are added; at most each line still
-            # to come but the last may end at a breath.
-            least = top - bottom - self.pause * (took + left - 2)
+            # The spread only widens as lines are added, and of the lines still to
+            # come, only those but the last may end at a breath, where one is left.
+            least = top - bottom - self.pause * (took + min(left - 2, self.breaths_left[end]))
             if self.best_cost is None or least <= self.best_cost + self.ROUNDING:
                 self._follow(end, left - 1, ends, top, bottom, took)
             ends.pop()
+
+    def _outdone(self, start: int, left: int, high: float, low: float, breaths: int) -> bool:
+        # Whether a way already followed reached start with as many lines to come,
+        # its lines no wider and no narrower, and as many breaths: whatever follows,
+        # this way costs no less than that one did, so it cannot be the first best.
+        reached = self._reached.setdefault((start, left), [])
+        if any(h <= high and l >= low and b >= breaths for h, l, b in reached):
+            return True
+        reached.append((high, low, breaths))
+        return False
 
     def _weigh(self, ends: list[int]) -> None:
         # One whole way, weighed as every way once was.
