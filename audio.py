@@ -182,56 +182,24 @@ def receive_question(
     elapsed; idle_timeout is measured only while waiting for the next utterance.
     The Entity may cut in based on the live transcript.
     """
-    q: queue.Queue = queue.Queue()
-    chunks: list[np.ndarray] = []
-    started = False
     deadline = time.monotonic() + idle_timeout if idle_timeout is not None else None
+    utterance = _Utterance(session, on_start, hear, cut_in, deadline)
     print("  [The microphone is ready; press once to speak.]")
     with sd.InputStream(samplerate=SAMPLE_RATE, device=SPEECH_INPUT, channels=1,
                         dtype="float32", blocksize=int(SAMPLE_RATE * 0.05),
-                        callback=lambda indata, *_: q.put(indata.copy())):
+                        callback=lambda indata, *_: utterance.q.put(indata.copy())):
         session.speech_ready.set()
         try:
-            while True:
-                if session.end.is_set() or session.abort.is_set() or session.begin.is_set():
-                    return session.end.is_set() or session.begin.is_set()
-                if session.speech_stop.is_set():
-                    break
-                if not session.speaking.is_set():
-                    if session.speech_start.wait(0.05):
-                        session.speech_start.clear()
-                        if not session.speaking.is_set():
-                            continue
-                        session.speech_ready.clear()
-                        deadline = None
-                        started = True
-                        on_start()
-                    elif deadline is not None and time.monotonic() >= deadline:
-                        session.idle_timeout.set()
-                        return True
-                    else:
-                        _next_chunk(q)
-                    continue
-                deadline = None
-                chunk = _next_chunk(q)
-                if chunk is None:
-                    continue
-                chunks.append(chunk)
-                monitor.heard(chunk, SAMPLE_RATE)
-                if hear is not None:
-                    hear(to_pcm16(chunk))
-                if cut_in is not None and cut_in():
-                    print("  [The Entity answers before the seeker finishes.]")
-                    session.speaking.clear()
-                    break
-
+            ended = utterance.heard()
+            if ended is not None:
+                return ended
             if session.abort.is_set():
                 return False
             if session.end.is_set() or session.begin.is_set():
                 return True
-            if started:
+            if utterance.started:
                 on_end()
-            audio = np.concatenate(chunks, axis=0) if chunks else np.zeros(
+            audio = np.concatenate(utterance.chunks, axis=0) if utterance.chunks else np.zeros(
                 int(SAMPLE_RATE * 0.05), dtype="float32"
             )
             sf.write(filename, audio, SAMPLE_RATE, subtype="PCM_16")
@@ -241,6 +209,78 @@ def receive_question(
             session.speech_start.clear()
             session.speaking.clear()
             session.speech_stop.clear()
+
+
+class _Utterance:
+    """One utterance as receive_question hears it, from the microphone's queue."""
+
+    def __init__(
+        self,
+        session: Session,
+        on_start: Callable[[], None],
+        hear: Callable[[bytes], None] | None,
+        cut_in: Callable[[], bool] | None,
+        deadline: float | None,
+    ) -> None:
+        self.session = session
+        self.on_start, self.hear, self.cut_in = on_start, hear, cut_in
+        self.deadline = deadline   # when the idle limit passes, while no one speaks
+        self.q: queue.Queue = queue.Queue()
+        self.chunks: list[np.ndarray] = []
+        self.started = False
+
+    def heard(self) -> bool | None:
+        """
+        Listen until the utterance ends: None when it has, by a single press or the
+        Entity cutting in; otherwise receive_question's answer (True if a double press
+        or the idle limit ended it, False if the ritual was broken).
+        """
+        session = self.session
+        while True:
+            if session.end.is_set() or session.abort.is_set() or session.begin.is_set():
+                return session.end.is_set() or session.begin.is_set()
+            if session.speech_stop.is_set():
+                return None
+            if not session.speaking.is_set():
+                if self.idled():
+                    return True
+                continue
+            self.deadline = None
+            if self.cut_short():
+                return None
+
+    def idled(self) -> bool:
+        # A moment before the seeker speaks, the microphone's sound let go: True once
+        # the idle limit has passed.
+        session = self.session
+        if session.speech_start.wait(0.05):
+            session.speech_start.clear()
+            if session.speaking.is_set():
+                session.speech_ready.clear()
+                self.deadline = None
+                self.started = True
+                self.on_start()
+            return False
+        if self.deadline is not None and time.monotonic() >= self.deadline:
+            session.idle_timeout.set()
+            return True
+        _next_chunk(self.q)
+        return False
+
+    def cut_short(self) -> bool:
+        # The next sound of the utterance, kept and heard: True if the Entity cuts in.
+        chunk = _next_chunk(self.q)
+        if chunk is None:
+            return False
+        self.chunks.append(chunk)
+        monitor.heard(chunk, SAMPLE_RATE)
+        if self.hear is not None:
+            self.hear(to_pcm16(chunk))
+        if self.cut_in is not None and self.cut_in():
+            print("  [The Entity answers before the seeker finishes.]")
+            self.session.speaking.clear()
+            return True
+        return False
 
 
 # ── Sounding ──────────────────────────────────────────────────────────────────

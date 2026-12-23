@@ -484,28 +484,11 @@ class Ritual:
         print(f"\n  [The invocation: {prayer.replace(BREAK, '')}]")
         pages = (prayer,)
 
-        def display_page(index: int) -> str:
-            if self.language == "ja":
-                instruction = (
-                    "一度押して次へ" if index < len(pages) - 1
-                    else "二度押しで祈りを終える"
-                )
-            else:
-                instruction = (
-                    f"Single press {BREAK}for next page" if index < len(pages) - 1
-                    else f"Double press {BREAK}to end the prayer"
-                )
-            # Set apart in reverse, white on black, so no seeker reads it aloud
-            # as the prayer's last line.
-            if len(pages) == 1:
-                return f"{pages[index]}{ASIDE}{instruction}"
-            return f"{pages[index]}{ASIDE}{index + 1}/{len(pages)} - {instruction}"
-
         # Nothing is heard until the first page of the invocation stands whole. The
         # rehearsal is over: a press while it is drawn is no practice speech, and the
         # tap or page it gives is cleared once it stands.
         self.session.stage = PRAYER
-        invitation = Panel(self.display, display_page(0), PRAYER_STYLE,
+        invitation = Panel(self.display, self.prayer_page(pages, 0), PRAYER_STYLE,
                            after=self.wordless, dense=True, still=True)
         self.invitation = invitation
         self.wordless = None
@@ -521,51 +504,9 @@ class Ritual:
         self.session.tap.clear()
         pages_done = threading.Event()
         page_errors: list[Exception] = []
-
-        def advance_pages() -> None:
-            current = invitation
-            try:
-                for index in range(1, len(pages)):
-                    while True:
-                        if (
-                            pages_done.is_set()
-                            or self.session.tap.is_set()
-                            or self.session.abort.is_set()
-                        ):
-                            current.join()
-                            return
-                        if self.session.next_prayer_page.wait(0.1):
-                            self.session.next_prayer_page.clear()
-                            if (
-                                pages_done.is_set()
-                                or self.session.tap.is_set()
-                                or self.session.abort.is_set()
-                            ):
-                                current.join()
-                                return
-                            current.join()
-                            if (
-                                pages_done.is_set()
-                                or self.session.tap.is_set()
-                                or self.session.abort.is_set()
-                            ):
-                                return
-                            current = Panel(
-                                self.display,
-                                display_page(index),
-                                PRAYER_STYLE,
-                                after=current,
-                                dense=True,
-                                still=True,
-                            )
-                            self.invitation = current
-                            break
-                current.join()
-            except Exception as e:
-                page_errors.append(e)
-                self.session.abort.set()
-
-        page_thread = threading.Thread(target=advance_pages, daemon=True)
+        page_thread = threading.Thread(
+            target=self.turn_pages, args=(pages, invitation, pages_done, page_errors), daemon=True
+        )
         page_thread.start()
         try:
             receive_prayer(self.session, PRAYER_WAV, hear=self.hearing.send)
@@ -583,6 +524,53 @@ class Ritual:
             print("  (nothing was offered)\n")
             return False
         return True
+
+    def prayer_page(self, pages: tuple[str, ...], index: int) -> str:
+        if self.language == "ja":
+            instruction = (
+                "一度押して次へ" if index < len(pages) - 1
+                else "二度押しで祈りを終える"
+            )
+        else:
+            instruction = (
+                f"Single press {BREAK}for next page" if index < len(pages) - 1
+                else f"Double press {BREAK}to end the prayer"
+            )
+        # Set apart in reverse, white on black, so no seeker reads it aloud
+        # as the prayer's last line.
+        if len(pages) == 1:
+            return f"{pages[index]}{ASIDE}{instruction}"
+        return f"{pages[index]}{ASIDE}{index + 1}/{len(pages)} - {instruction}"
+
+    def turn_pages(self, pages: tuple[str, ...], current: Panel, done: threading.Event,
+                   errors: list[Exception]) -> None:
+        # Each single press turns to the next page of the invocation, once the page
+        # before it stands whole, until the prayer ends.
+        try:
+            for index in range(1, len(pages)):
+                if not self.page_turned(done):
+                    break
+                current.join()
+                if self.pages_over(done):
+                    return
+                current = Panel(self.display, self.prayer_page(pages, index), PRAYER_STYLE,
+                                after=current, dense=True, still=True)
+                self.invitation = current
+            current.join()
+        except Exception as e:
+            errors.append(e)
+            self.session.abort.set()
+
+    def page_turned(self, done: threading.Event) -> bool:
+        # Whether a single press asks for the next page before the prayer ends.
+        while not self.pages_over(done):
+            if self.session.next_prayer_page.wait(0.1):
+                self.session.next_prayer_page.clear()
+                return not self.pages_over(done)
+        return False
+
+    def pages_over(self, done: threading.Event) -> bool:
+        return done.is_set() or self.session.tap.is_set() or self.session.abort.is_set()
 
     # ── The arrival ───────────────────────────────────────────────────────────
 
@@ -714,55 +702,67 @@ class Ritual:
             )
             heard = self.hear_question(rehearsal=rehearsal, idle_timeout=idle_timeout)
             if heard is None:
-                if self.session.end.is_set() or self.session.begin.is_set():
+                if not self.bear_silence(rehearsal):
                     return
-                if not rehearsal and self.session.idle_timeout.is_set():
-                    self.session.idle_timeout.clear()
-                    idle_checked = True
-                    answer = entity.idle_response(
-                        self.mind, self.history, self.prayer_text,
-                        self.language, self.manner,
-                    )
-                    if self.session.end.is_set():
-                        return
-                    if answer:
-                        print(f"\n  The Entity: {answer}\n")
-                        self.utter(answer, self.session.abort, self.session.end,
-                                   after=self.wordless)
-                        self.wordless = None
-                        abide(self.session)
-                    else:
-                        print("  [The Entity lets the silence stand.]\n")
-                    continue
-                return
+                idle_checked = True   # once a silence, until the seeker speaks again
+                continue
             question, cut = heard
             if rehearsal and self.session.begin.is_set() and not question:
                 return
+            # The idle limit, only ever set in the dialogue, waits on each new silence.
+            idle_checked = False
             if not question:
                 print("  (nothing could be understood)\n")
-                if not rehearsal:
-                    idle_checked = False
                 continue
             print(f"  The seeker: {question}{'…  [cut in]' if cut else ''}")
-            if rehearsal:
-                print("  [The practice voice answers...]")
-                self.rehearsal_said.append(question)
-                answer = entity.rehearsal_answer(
-                    self.mind, self.rehearsal_history, question, self.language
-                )
-                print(f"\n  The practice voice: {answer}\n")
-            else:
-                print("  [The Entity speaks...]")
-                idle_checked = False
-                self.said.append(question)
-                answer = self.answer(question, foreknown=cut)
-                print(f"\n  The Entity: {answer}\n")
+            answer = self.reply(question, cut, rehearsal)
             # A double press cuts the answer short
             self.utter(answer, self.session.abort, self.session.end, after=self.wordless)
             self.wordless = None
             abide(self.session)
             if rehearsal and self.session.begin.is_set():
                 return
+
+    def bear_silence(self, rehearsal: bool) -> bool:
+        """
+        After hearing nothing: whether the dialogue goes on. The seeker left or the
+        rehearsal ended; or, in the dialogue, the idle limit passed, and the Entity
+        speaks into the silence or lets it stand.
+        """
+        if self.session.end.is_set() or self.session.begin.is_set():
+            return False
+        if rehearsal or not self.session.idle_timeout.is_set():
+            return False
+        self.session.idle_timeout.clear()
+        answer = entity.idle_response(
+            self.mind, self.history, self.prayer_text, self.language, self.manner,
+        )
+        if self.session.end.is_set():
+            return False
+        if answer:
+            print(f"\n  The Entity: {answer}\n")
+            self.utter(answer, self.session.abort, self.session.end, after=self.wordless)
+            self.wordless = None
+            abide(self.session)
+        else:
+            print("  [The Entity lets the silence stand.]\n")
+        return True
+
+    def reply(self, question: str, cut: bool, rehearsal: bool) -> str:
+        # The practice voice's answer in the rehearsal; the Entity's in the dialogue.
+        if rehearsal:
+            print("  [The practice voice answers...]")
+            self.rehearsal_said.append(question)
+            answer = entity.rehearsal_answer(
+                self.mind, self.rehearsal_history, question, self.language
+            )
+            print(f"\n  The practice voice: {answer}\n")
+            return answer
+        print("  [The Entity speaks...]")
+        self.said.append(question)
+        answer = self.answer(question, foreknown=cut)
+        print(f"\n  The Entity: {answer}\n")
+        return answer
 
     def hear_question(
         self, rehearsal: bool = False, idle_timeout: float | None = None
@@ -889,52 +889,68 @@ def keep_watch(session: Session, ritual: threading.Thread) -> None:
             ritual.join()
             break
         if key == "e":
-            if session.stage == PRAYER:
-                # A double press, not a single one: too easily given by chance
-                # halfway through a minute of reading
-                session.tap.set()
-            elif session.stage == REHEARSAL:
-                print("\n  [The seeker is ready to pray.]\n")
-                session.begin.set()
-            elif session.stage == DIALOGUE:
-                print("\n  [The seeker takes leave — the Entity will bid farewell.]\n")
-                session.end.set()
-            elif session.stage == ARRIVAL and not session.hasten.is_set():
-                print("\n  [The seeker would not wait — the Entity comes now, in haste.]\n")
-                session.hasten.set()
+            double_pressed(session)
         elif key == "q":
-            # The attendant ends it: in the dialogue, as the Entity leaving of its
-            # own accord, with its farewell and the bells; before it has come, the
-            # ritual is broken at once, with one bell.
-            if session.stage == DIALOGUE:
-                print("\n  [The attendant ends it — the Entity leaves of its own accord.]\n")
-                session.ending = "attendant"
-                session.end.set()
-            elif session.stage in (PRAYER, ARRIVAL, REHEARSAL):
-                print("\n  [The attendant ends it before the Entity has come.]\n")
-                session.ending = "attendant"
-                session.abort.set()
-                ritual.join()
-                play(toll(choose_bell()))
+            if attendant_ends(session, ritual):
                 break
         elif key == "o":
-            if session.stage == PRAYER:
-                session.next_prayer_page.set()
-                print("\n  [The next page of the invocation.]\n")
-            elif session.stage in (REHEARSAL, DIALOGUE):
-                if session.speaking.is_set():
-                    session.speaking.clear()
-                    session.speech_stop.set()
-                    print("  [The seeker stops speaking.]\n")
-                elif session.speech_ready.is_set() and not (
-                    session.stage == REHEARSAL and session.begin.is_set()
-                ):
-                    session.speech_stop.clear()
-                    session.speaking.set()
-                    session.speech_start.set()
-                    print("  [The seeker begins speaking.]\n")
-                else:
-                    print("  [The voice is speaking; wait for it to listen again.]\n")
+            single_pressed(session)
+
+
+def double_pressed(session: Session) -> None:
+    if session.stage == PRAYER:
+        # A double press, not a single one: too easily given by chance
+        # halfway through a minute of reading
+        session.tap.set()
+    elif session.stage == REHEARSAL:
+        print("\n  [The seeker is ready to pray.]\n")
+        session.begin.set()
+    elif session.stage == DIALOGUE:
+        print("\n  [The seeker takes leave — the Entity will bid farewell.]\n")
+        session.end.set()
+    elif session.stage == ARRIVAL and not session.hasten.is_set():
+        print("\n  [The seeker would not wait — the Entity comes now, in haste.]\n")
+        session.hasten.set()
+
+
+def attendant_ends(session: Session, ritual: threading.Thread) -> bool:
+    """
+    The attendant ends it: in the dialogue, as the Entity leaving of its own accord,
+    with its farewell and the bells; before it has come, the ritual is broken at
+    once, with one bell. True if the ritual is over, and the watch with it.
+    """
+    if session.stage == DIALOGUE:
+        print("\n  [The attendant ends it — the Entity leaves of its own accord.]\n")
+        session.ending = "attendant"
+        session.end.set()
+    elif session.stage in (PRAYER, ARRIVAL, REHEARSAL):
+        print("\n  [The attendant ends it before the Entity has come.]\n")
+        session.ending = "attendant"
+        session.abort.set()
+        ritual.join()
+        play(toll(choose_bell()))
+        return True
+    return False
+
+
+def single_pressed(session: Session) -> None:
+    if session.stage == PRAYER:
+        session.next_prayer_page.set()
+        print("\n  [The next page of the invocation.]\n")
+    elif session.stage in (REHEARSAL, DIALOGUE):
+        if session.speaking.is_set():
+            session.speaking.clear()
+            session.speech_stop.set()
+            print("  [The seeker stops speaking.]\n")
+        elif session.speech_ready.is_set() and not (
+            session.stage == REHEARSAL and session.begin.is_set()
+        ):
+            session.speech_stop.clear()
+            session.speaking.set()
+            session.speech_start.set()
+            print("  [The seeker begins speaking.]\n")
+        else:
+            print("  [The voice is speaking; wait for it to listen again.]\n")
 
 
 def await_start(display: Display, language: str) -> str:

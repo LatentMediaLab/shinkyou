@@ -116,84 +116,99 @@ async def _apply(
                 f"  [the light at {host} could not set red brightness to {level}%: "
                 f"{type(result).__name__}: {result}]"
             )
-            try:
-                await dev.disconnect()
-            except Exception as e:
-                print(f"  [the light at {host} could not disconnect: {type(e).__name__}: {e}]")
+            await _let_go(host, dev)
         else:
             working.append((host, dev))
     return working
 
 
+async def _let_go(host: str, dev: Any) -> None:
+    try:
+        await dev.disconnect()
+    except Exception as e:
+        print(f"  [the light at {host} could not disconnect: {type(e).__name__}: {e}]")
+
+
+async def _let_go_all(devices: list[DeviceEntry]) -> None:
+    results = await asyncio.gather(
+        *(dev.disconnect() for _, dev in devices), return_exceptions=True
+    )
+    for (host, _), result in zip(devices, results):
+        if isinstance(result, Exception):
+            print(f"  [the light at {host} could not disconnect: {type(result).__name__}: {result}]")
+
+
+def _superseded(order: int) -> bool:
+    # Whether a later fade or switch has been asked for since this one.
+    with _light_lock:
+        return _light_order != order
+
+
 async def _wait(order: int, seconds: float) -> bool:
     deadline = time.monotonic() + seconds
     while True:
-        with _light_lock:
-            if _light_order != order:
-                return False
+        if _superseded(order):
+            return False
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return True
         await asyncio.sleep(min(0.1, remaining))
 
 
-async def _fade_red(order: int, start: int, target: int, secs: float) -> None:
-    def superseded() -> bool:
-        with _light_lock:
-            return _light_order != order
+async def _red_light(host: str) -> DeviceEntry | None:
+    # The light at host, connected, if it can show red; None, and let go, if not.
+    dev = None
+    try:
+        dev = await _connect(host)
+        light = _dimmer(dev)
+        if light is None:
+            await dev.disconnect()
+            return None
+        if not light.has_feature("hsv"):
+            print(f"  [the light at {host} cannot show red and was not faded]")
+            await dev.disconnect()
+            return None
+        return host, dev
+    except Exception as e:
+        if dev is not None:
+            await _let_go(host, dev)
+        print(f"  [the light at {host} is out of reach: {type(e).__name__}: {e}]")
+        return None
 
+
+async def _fade_steps(order: int, devices: list[DeviceEntry], start: int, target: int,
+                      secs: float) -> None:
+    # A percent at a time from start to target. A light that fails is let go of and
+    # dropped from devices, in place, so the caller lets go of only the rest.
+    direction = 1 if target >= start else -1
+    step_count = abs(target - start)
+    step_secs = secs / max(1, step_count)
+    for index, percent in enumerate(range(start, target + direction, direction)):
+        if _superseded(order) or not devices:
+            return
+        started = time.monotonic()
+        devices[:] = await _apply(devices, percent)
+        if not devices:
+            return
+        if index < step_count:
+            remaining = max(0.0, step_secs - (time.monotonic() - started))
+            if not await _wait(order, remaining):
+                return
+    print(f"  [the red light is at {target}%]")
+
+
+async def _fade_red(order: int, start: int, target: int, secs: float) -> None:
     devices: list[DeviceEntry] = []
     for host in HOSTS[LIGHT]:
-        dev = None
-        try:
-            dev = await _connect(host)
-            light = _dimmer(dev)
-            if light is None:
-                await dev.disconnect()
-                dev = None
-                continue
-            if not light.has_feature("hsv"):
-                print(f"  [the light at {host} cannot show red and was not faded]")
-                await dev.disconnect()
-                dev = None
-                continue
-            devices.append((host, dev))
-            dev = None
-        except Exception as e:
-            if dev is not None:
-                try:
-                    await dev.disconnect()
-                except Exception as disconnect_error:
-                    print(
-                        f"  [the light at {host} could not disconnect: "
-                        f"{type(disconnect_error).__name__}: {disconnect_error}]"
-                    )
-            print(f"  [the light at {host} is out of reach: {type(e).__name__}: {e}]")
+        entry = await _red_light(host)
+        if entry is not None:
+            devices.append(entry)
     if not devices:
         return
     try:
-        direction = 1 if target >= start else -1
-        step_count = abs(target - start)
-        step_secs = secs / max(1, step_count)
-        for index, percent in enumerate(range(start, target + direction, direction)):
-            if superseded() or not devices:
-                return
-            started = time.monotonic()
-            devices = await _apply(devices, percent)
-            if not devices:
-                return
-            if index < step_count:
-                remaining = max(0.0, step_secs - (time.monotonic() - started))
-                if not await _wait(order, remaining):
-                    return
-        print(f"  [the red light is at {target}%]")
+        await _fade_steps(order, devices, start, target, secs)
     finally:
-        results = await asyncio.gather(
-            *(dev.disconnect() for _, dev in devices), return_exceptions=True
-        )
-        for (host, _), result in zip(devices, results):
-            if isinstance(result, Exception):
-                print(f"  [the light at {host} could not disconnect: {type(result).__name__}: {result}]")
+        await _let_go_all(devices)
 
 
 def _run() -> None:

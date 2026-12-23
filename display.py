@@ -6,7 +6,6 @@ ten seconds — so it bears one utterance at a time and never anything else.
 
 from __future__ import annotations
 
-import itertools
 import os
 import re
 import sys
@@ -710,15 +709,7 @@ def render_vertical(
     pad = int(cell * ASIDE_PAD)
 
     # Where each column stands, so the aside's band is laid before any of it is drawn.
-    placed: list[tuple[float, str]] = []
-    x = right_edge
-    for column in columns:
-        if not column.strip():
-            x -= col_w * PARAGRAPH_GAP
-            placed.append((x, ""))
-            continue
-        placed.append((x - col_w / 2, column))
-        x -= col_w
+    placed = _placed(columns, right_edge, col_w)
     if start < len(columns):
         # The band: from the panel's left edge to just past the aside, top to foot.
         inner = max(center_x for center_x, column in placed[start:] if column) + cell / 2 + pad
@@ -732,21 +723,48 @@ def render_vertical(
             draw_vertical_glyph(image, draw, token, f, center_x, y, cell, cells, ink)
             y += cells * cell
     if note:
-        # A thin column at the far left, its first letter on the columns' own top
-        # line: a latin run is centred in its squares, so it is drawn up by the room
-        # that centring would leave before it.
-        small = font(NOTE_SIZE)
-        runs = column_runs(note, small)
         first = next((c for _, c in placed if c), "")[:1]
-        # Level with the ink of the first column's first character, not its square.
-        y = top + (f.getbbox(first, anchor="ma")[1] if CJK_RE.match(first) else 0)
-        if runs and (len(runs[0][0]) > 1 or not CJK_RE.match(runs[0][0])):
-            y -= (runs[0][1] * NOTE_SIZE - small.getlength(runs[0][0]) - 4) / 2
-        for token, cells in runs:
-            draw_vertical_glyph(image, draw, token, small, MARGIN_X + NOTE_SIZE / 2, y,
-                                NOTE_SIZE, cells, color)
-            y += cells * NOTE_SIZE
+        _draw_note(image, draw, note, f, first, top, color)
     return image
+
+
+def _placed(columns: list[str], right_edge: float, col_w: int) -> list[tuple[float, str]]:
+    # Each column's centre, right to left; a blank column is a paragraph's gap,
+    # placed with no words.
+    placed: list[tuple[float, str]] = []
+    x = right_edge
+    for column in columns:
+        if not column.strip():
+            x -= col_w * PARAGRAPH_GAP
+            placed.append((x, ""))
+            continue
+        placed.append((x - col_w / 2, column))
+        x -= col_w
+    return placed
+
+
+def _draw_note(
+    image: Image.Image,
+    draw: ImageDraw.ImageDraw,
+    note: str,
+    f: ImageFont.FreeTypeFont,
+    first: str,
+    top: float,
+    color: tuple[int, int, int],
+) -> None:
+    # A thin column at the far left, its first letter on the columns' own top line:
+    # a latin run is centred in its squares, so it is drawn up by the room that
+    # centring would leave before it. first: the first column's first character.
+    small = font(NOTE_SIZE)
+    runs = column_runs(note, small)
+    # Level with the ink of the first column's first character, not its square.
+    y = top + (f.getbbox(first, anchor="ma")[1] if CJK_RE.match(first) else 0)
+    if runs and (len(runs[0][0]) > 1 or not CJK_RE.match(runs[0][0])):
+        y -= (runs[0][1] * NOTE_SIZE - small.getlength(runs[0][0]) - 4) / 2
+    for token, cells in runs:
+        draw_vertical_glyph(image, draw, token, small, MARGIN_X + NOTE_SIZE / 2, y,
+                            NOTE_SIZE, cells, color)
+        y += cells * NOTE_SIZE
 
 
 # ── Drawing ───────────────────────────────────────────────────────────────────
@@ -788,22 +806,94 @@ def parted(line: str) -> list[str]:
     words = line.split()
     if f.getlength(line) <= width or len(words) < 2:
         return [line]
-    # What a part ending at a comma or a stop is worth, in width: flush left, the
-    # breath counts for more than the evenness of the lines.
-    pause = f.getlength("abcdefghij")
-    for count in range(2, len(words) + 1):
-        best, best_cost = None, None
-        for cuts in itertools.combinations(range(1, len(words)), count - 1):
-            parts = [" ".join(words[a:b]) for a, b in zip((0, *cuts), (*cuts, len(words)))]
-            widths = [f.getlength(p) for p in parts]
-            if max(widths) > width:
-                continue
-            cost = max(widths) - min(widths) - pause * sum(p[-1] in ",.!?" for p in parts[:-1])
-            if best_cost is None or cost < best_cost:
-                best, best_cost = parts, cost
+    parting = _Parting(words, f, width)
+    for count in range(max(2, parting.fewest[0]), len(words) + 1):
+        best = parting.evenest(count)
         if best is not None:
             return best
     return words
+
+
+class _Parting:
+    """
+    The search behind parted. Of every way to part words into count lines that fit,
+    the one of least cost (the widest line less the narrowest, less a pause for
+    each line ending at a comma or a stop), the first in order where costs tie.
+    Every way was once tried: a long line took minutes. Only ways that can still
+    fit, and can still cost less than the best yet, are followed now, to the same
+    answer.
+    """
+
+    # Two costs nearer than this are one; it only absorbs the rounding of floats.
+    ROUNDING = 1e-9
+
+    def __init__(self, words: list[str], f: ImageFont.FreeTypeFont, width: int) -> None:
+        self.words, self.f, self.width = words, f, width
+        # What a part ending at a comma or a stop is worth, in width: flush left, the
+        # breath counts for more than the evenness of the lines.
+        self.pause = f.getlength("abcdefghij")
+        self._widths: dict[tuple[int, int], float] = {}
+        self.fewest = self._fewest()
+        self.best: list[str] | None = None
+        self.best_cost: float | None = None
+
+    def width_of(self, start: int, end: int) -> float:
+        if (start, end) not in self._widths:
+            self._widths[start, end] = self.f.getlength(" ".join(self.words[start:end]))
+        return self._widths[start, end]
+
+    def _fewest(self) -> list[int]:
+        # The fewest lines that fit from each word to the last; one more than there
+        # are words if none can (a word too wide to stand alone).
+        n = len(self.words)
+        fewest = [n + 1] * n + [0]
+        for start in range(n - 1, -1, -1):
+            for end in range(start + 1, n + 1):
+                if self.width_of(start, end) <= self.width:
+                    fewest[start] = min(fewest[start], fewest[end] + 1)
+        return fewest
+
+    def evenest(self, count: int) -> list[str] | None:
+        # The best way into count lines; None if no way fits.
+        self.best, self.best_cost = None, None
+        self._follow(0, count, [], None, None, 0)
+        return self.best
+
+    def _follow(self, start: int, left: int, ends: list[int], high: float | None,
+                low: float | None, breaths: int) -> None:
+        # The lines so far end at ends, and left more begin at start: the last of
+        # them takes every word that remains. Ends are tried in ascending order, as
+        # the ways were once listed, so the first of equal cost still wins.
+        n = len(self.words)
+        if left == 1:
+            self._weigh(ends)
+            return
+        for end in range(start + 1, n - left + 2):
+            w = self.width_of(start, end)
+            if w > self.width or self.fewest[end] > left - 1:
+                continue
+            ends.append(end)
+            top = w if high is None else max(high, w)
+            bottom = w if low is None else min(low, w)
+            took = breaths + (self.words[end - 1][-1] in ",.!?")
+            # The spread only widens as lines are added; at most each line still
+            # to come but the last may end at a breath.
+            least = top - bottom - self.pause * (took + left - 2)
+            if self.best_cost is None or least <= self.best_cost + self.ROUNDING:
+                self._follow(end, left - 1, ends, top, bottom, took)
+            ends.pop()
+
+    def _weigh(self, ends: list[int]) -> None:
+        # One whole way, weighed as every way once was.
+        n = len(self.words)
+        bounds = list(zip((0, *ends), (*ends, n)))
+        widths = [self.width_of(a, b) for a, b in bounds]
+        if max(widths) > self.width:
+            return
+        parts = [" ".join(self.words[a:b]) for a, b in bounds]
+        cost = max(widths) - min(widths) - self.pause * sum(p[-1] in ",.!?" for p in parts[:-1])
+        if self.best_cost is None or cost < self.best_cost:
+            self.best, self.best_cost = parts, cost
 
 
 def fits(text: str) -> bool:

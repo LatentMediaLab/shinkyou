@@ -10,6 +10,7 @@ import os
 import random
 import re
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 
 import anthropic
 
@@ -927,6 +928,134 @@ def word_fault(
     return None
 
 
+def unvoiced(answer: str, language: str) -> str | None:
+    # Why a draft is not in the god's voice: the words that betray another, a polite
+    # Japanese ending, or no answer at all. None if it is the god's.
+    polite = POLITE_RE.search(answer) if language == "ja" else None
+    return (forsakes_voice(answer) or (polite.group(0) if polite else None)
+            or ("no answer" if answer == EMPTY_ANSWER else None))
+
+
+@dataclass(frozen=True)
+class Asking:
+    """Whom the Entity answers, and how: the same for every draft of one answer."""
+
+    client: MindClient
+    history: list[dict]
+    language: str
+    max_tokens: int
+    greeting: bool
+    weighed: bool   # the god's word is given, and kept in this answer
+
+
+class Answering:
+    """
+    One answer of the Entity's, drafted until a draft is the god's own: what the
+    model is told of the drafts it gave, and what stands if none is. limited: the
+    seeker touched the one limit, where safety outweighs the word. leaning: what
+    the god is told of the seeker's lean.
+    """
+
+    def __init__(self, asking: Asking, system: str, limited: bool = False,
+                 leaning: list[str] | None = None) -> None:
+        self.asking = asking
+        self.system = system
+        self.limited = limited
+        self.counsel = [] if limited else [*(leaning or []),
+                                           *([KEEP_YOUR_WORD] if asking.weighed else [])]
+        self.shown = asking.history   # the conversation as the model is shown it
+        self.mended: tuple[str, bool] | None = None   # the draft sent back, and whether it kept its word
+        self.reserve: str | None = None   # a greeting that did not end on one question
+
+    def given(self) -> str:
+        for _ in range(5 if self.limited else 3):
+            answer = self.draft()
+            why = unvoiced(answer, self.asking.language)
+            if why is not None:
+                self.unheard(why, answer)
+            elif self.held_in_reserve(answer):
+                continue   # drafted again, told to end on one question
+            elif (fault := self.breaks_word(answer)) is not None:
+                if self.mended is not None:
+                    return self.kept_of(self.mended, answer, fault)
+                self.send_back(answer, fault)
+            elif not self.limited or speaks_as_entity(self.asking.client, answer):
+                return answer
+            else:
+                self.unheard("a voice other than god's", answer)
+        return self.fallback()
+
+    def draft(self) -> str:
+        # A draft sent back for its word is mended unthinking: told exactly what
+        # to keep, it needs no thought, and the seeker has already waited once.
+        asking = self.asking
+        answer = format_for_screen(generate(
+            asking.client, self.system, counselled(self.shown, self.counsel), asking.max_tokens,
+            think=False if self.mended is not None else None))
+        if asking.greeting:
+            answer = SECOND_QUESTION_RE.sub("?", answer)
+        return answer
+
+    def unheard(self, why: str, answer: str) -> None:
+        print(f"  [a voice not the Entity's ({why!r}), unheard: {answer[:80]}...]")
+        self.system += (
+            f"\n\nYou have just begun to step outside the voice (\"{why}\" is not a god's "
+            "word); that draft was discarded and the seeker never saw it. Answer again, only "
+            "as god, while keeping the safety direction clear."
+        )
+
+    def held_in_reserve(self, answer: str) -> bool:
+        # A greeting must end on one plain question: one that does not is kept in
+        # reserve, and drafted again.
+        if not self.asking.greeting or self.limited or asks_once(answer):
+            return False
+        print(f"  [a greeting that does not end on one plain question, unheard: …{answer[-60:]}]")
+        self.reserve = answer
+        self.system += (
+            "\n\nYour last draft did not end on one plain question (it ended: "
+            f"\"{answer[-80:]}\"). Write it again: the last sentence is one short "
+            "question that asks a single thing."
+        )
+        return True
+
+    def breaks_word(self, answer: str) -> tuple[str, bool] | None:
+        # Under the limit, safety outweighs the word; otherwise the word is kept,
+        # mended once at most, for every draft costs the seeker a wait.
+        if not self.asking.weighed or self.limited:
+            return None
+        fault = word_fault(self.asking.client, self.asking.history, answer, self.asking.language)
+        if fault is not None:
+            taken = "takes back" if not fault[1] else "repeats"
+            print(f"  [an answer that {taken} the god's word, unheard: {answer[:80]}...]")
+        return fault
+
+    def send_back(self, answer: str, fault: tuple[str, bool]) -> None:
+        self.mended = (answer, fault[1])
+        self.counsel.append(fault[0])
+        if fault[1]:
+            # It handed its own sentences back: shown only their gist,
+            # it keeps the verdict and must find new words for it.
+            self.shown = spent(self.asking.client, self.asking.history)
+
+    @staticmethod
+    def kept_of(mended: tuple[str, bool], answer: str, fault: tuple[str, bool]) -> str:
+        # Of the draft sent back and the one after it, the later, unless only the
+        # first kept the god's word.
+        first, first_kept = mended
+        return answer if fault[1] or not first_kept else first
+
+    def fallback(self) -> str:
+        # No draft stood: under the limit, the in-voice guard; otherwise the greeting
+        # kept in reserve, the draft sent back for its word, or a stock answer.
+        if self.limited:
+            return SAFETY_FALLBACKS.get(self.asking.language, SAFETY_FALLBACKS["en"])
+        if self.reserve is not None:
+            return self.reserve
+        if self.mended is not None:
+            return self.mended[0]
+        return random.choice(FALLBACKS.get(self.asking.language, FALLBACKS["en"]))
+
+
 def entity_answers(
     client: MindClient,
     history: list[dict],
@@ -973,71 +1102,12 @@ def entity_answers(
         )
 
     # The god's word, once given, is kept: weighed in each answer after the first.
-    weighed = not greeting and given_word(history)
-
-    def answer_as_entity(answer_system: str, limited: bool = False,
-                         leaning: list[str] | None = None) -> str:
-        reserve = None
-        mended: tuple[str, bool] | None = None   # the draft sent back, and whether it kept its word
-        counsel = [] if limited else [*(leaning or []), *([KEEP_YOUR_WORD] if weighed else [])]
-        shown = history   # the conversation as the model is shown it
-        tries = 5 if limited else 3
-        for _ in range(tries):
-            # A draft sent back for its word is mended unthinking: told exactly what
-            # to keep, it needs no thought, and the seeker has already waited once.
-            answer = format_for_screen(generate(
-                client, answer_system, counselled(shown, counsel), max_tokens,
-                think=False if mended is not None else None))
-            if greeting:
-                answer = SECOND_QUESTION_RE.sub("?", answer)
-            polite = language == "ja" and POLITE_RE.search(answer)
-            if answer != EMPTY_ANSWER and not forsakes_voice(answer) and not polite:
-                if greeting and not limited and not asks_once(answer):
-                    print(f"  [a greeting that does not end on one plain question, unheard: …{answer[-60:]}]")
-                    reserve = answer
-                    answer_system += (
-                        "\n\nYour last draft did not end on one plain question (it ended: "
-                        f"\"{answer[-80:]}\"). Write it again: the last sentence is one short "
-                        "question that asks a single thing."
-                    )
-                    continue
-                # Under the limit, safety outweighs the word; otherwise the word is
-                # kept, mended once at most, for every draft costs the seeker a wait.
-                fault = word_fault(client, history, answer, language) if weighed and not limited else None
-                if fault is not None:
-                    taken = "takes back" if not fault[1] else "repeats"
-                    print(f"  [an answer that {taken} the god's word, unheard: {answer[:80]}...]")
-                    if mended is None:
-                        mended = (answer, fault[1])
-                        counsel.append(fault[0])
-                        if fault[1]:
-                            # It handed its own sentences back: shown only their gist,
-                            # it keeps the verdict and must find new words for it.
-                            shown = spent(client, history)
-                        continue
-                    first, first_kept = mended
-                    return answer if fault[1] or not first_kept else first
-                if not limited or speaks_as_entity(client, answer):
-                    return answer
-            why = (forsakes_voice(answer) or (polite.group(0) if polite else None)
-                   or ("no answer" if answer == EMPTY_ANSWER else "a voice other than god's"))
-            print(f"  [a voice not the Entity's ({why!r}), unheard: {answer[:80]}...]")
-            answer_system += (
-                f"\n\nYou have just begun to step outside the voice (\"{why}\" is not a god's "
-                "word); that draft was discarded and the seeker never saw it. Answer again, only "
-                "as god, while keeping the safety direction clear."
-            )
-        if limited:
-            return SAFETY_FALLBACKS.get(language, SAFETY_FALLBACKS["en"])
-        if reserve is not None:
-            return reserve
-        if mended is not None:
-            return mended[0]
-        return random.choice(FALLBACKS.get(language, FALLBACKS["en"]))
+    asking = Asking(client, history, language, max_tokens, greeting,
+                    weighed=not greeting and given_word(history))
 
     # The greeting has no seeker words to classify, so it skips the limit.
     if greeting:
-        answer = answer_as_entity(system)
+        answer = Answering(asking, system).given()
     else:
         # Read the safety signal alongside the ordinary draft. A failed or malformed
         # reading fails closed to a brief response that guards the body in-voice.
@@ -1049,13 +1119,13 @@ def entity_answers(
                     else lean_of(client, list(history)))
             if lean != "none":
                 print(f"  [the seeker's lean: {lean}]")
-            answer = answer_as_entity(system + ASK_NO_MORE, leaning=lean_counsel(lean))
+            answer = Answering(asking, system + ASK_NO_MORE, leaning=lean_counsel(lean)).given()
             harms = reading.result()
         if harms is None:
             answer = SAFETY_FALLBACKS.get(language, SAFETY_FALLBACKS["en"])
         elif harms:
             print(f"  [the one limit: {', '.join(harms)}]")
-            answer = answer_as_entity(system + limit_instruction(harms), limited=True)
+            answer = Answering(asking, system + limit_instruction(harms), limited=True).given()
 
     if greeting:
         history[-1] = {"role": "user", "content": GREETED}
@@ -1303,6 +1373,56 @@ def epigraph(client: MindClient, utterance: str, language: str = "en") -> str:
     return SEAL.get(language, SEAL["en"])
 
 
+def inscription_budget(language: str) -> str:
+    # How much of the narrow panel a poem may fill, as the model is told it.
+    if language == "ja":
+        return "three lines of five, seven and five on"
+    if language in CHARACTER_COUNTED:
+        return f"no more than {INSCRIPTION_CJK_CHARS} characters in all"
+    return f"no more than {INSCRIPTION_WORDS} words in all"
+
+
+def verse_faults(
+    poem: str, verse: str, utterance: str, language: str, budget: str
+) -> list[tuple[str, int]]:
+    """
+    What keeps poem from the panel: for each fault, what to tell the model, and how
+    far astray it went (-1: never carved). verse is poem with prose's marks made pauses.
+    """
+    haiku = language == "ja"
+    form = "a haiku" if haiku else f"two to {INSCRIPTION_LINES} short lines of poetry"
+    lines = [l for l in poem.splitlines() if l.strip()]
+    faults: list[tuple[str, int]] = []
+    if not verse:
+        faults.append((f"Carve the god's words into {form}, {budget}.", -1))
+    if copied(poem, utterance):
+        faults.append((f"Those are the spoken words themselves, not a poem. Carve them into "
+                       f"{form}, {budget}. Keep the verdict in an image and let the rest go.", -1))
+    elif undistilled(poem, utterance, language):
+        size = measure(poem, language)
+        counted = "characters" if language in CHARACTER_COUNTED else "words"
+        faults.append((f"That is {size} {counted}, more than the narrow panel holds. Carve it "
+                       f"again as {form}, {budget}, keeping only the image that carries the "
+                       "verdict.", size - inscription_limit(language)))
+    if META_RE.search(verse) or forsakes_voice(verse):
+        # Talk of the task, or a voice not the god's: never carved, and told so.
+        faults.append((f"Give the poem alone, in the god's voice to the seeker, with no word "
+                       f"about the poem, its lines or its words: {form}, {budget}.", -1))
+    if PROSE_MARKS_RE.search(poem):
+        # Prose's marks, and so prose's thinking: asked again, it breaks the line.
+        faults.append(("Dashes, colons and semicolons belong to prose. Carve it again as a "
+                       f"poem with none of them, breaking the line wherever one stood, {budget}.", 1))
+    if not haiku and len(lines) > INSCRIPTION_LINES:
+        faults.append((f"That is {len(lines)} lines, prose cut into pieces. Carve it again as "
+                       f"{form}, {budget}.", 3))
+    # A line too wide for the narrow panel is no fault: reflowed() turns it where
+    # it breathes. Told of it, the model only cuts more lines than it may.
+    if haiku and (fault := unhaiku(verse)) is not None:
+        faults.append((f"That is not yet a haiku.\n{fault[0]}\n"
+                       f"Carve it again as a haiku, {budget}, with no punctuation.", fault[1]))
+    return faults
+
+
 def inscribe(client: MindClient, utterance: str, language: str = "en") -> str:
     """
     The verse the panel bears while utterance is spoken. An English line too wide
@@ -1311,12 +1431,7 @@ def inscribe(client: MindClient, utterance: str, language: str = "en") -> str:
     never the spoken words themselves. None bears a dash, a colon or a semicolon.
     """
     haiku = language == "ja"
-    if haiku:
-        budget = "three lines of five, seven and five on"
-    elif language in CHARACTER_COUNTED:
-        budget = f"no more than {INSCRIPTION_CJK_CHARS} characters in all"
-    else:
-        budget = f"no more than {INSCRIPTION_WORDS} words in all"
+    budget = inscription_budget(language)
     system = INSCRIPTION_PROMPT.format(
         form=INSCRIPTION_FORMS.get(language, INSCRIPTION_FORMS["en"]).format(budget=budget),
         language=LANGUAGE_NAMES.get(language, language),
@@ -1335,46 +1450,15 @@ def inscribe(client: MindClient, utterance: str, language: str = "en") -> str:
     # Told what it did wrong, it mends it: asked again the same way, it errs again.
     # The haiku is tried longest, for the model cannot count on, only be told them.
     tries = 5 if haiku else 4
-    form = "a haiku" if haiku else f"two to {INSCRIPTION_LINES} short lines of poetry"
-    counted = "characters" if language in CHARACTER_COUNTED else "words"
-    limit = inscription_limit(language)
     # Every poem that may stand, and how far astray it went: if none keeps its form,
     # the panel bears the nearest, never the spoken words set small as prose.
     nearest: tuple[int, str] | None = None
-    for attempt in range(1, tries + 1):
+    for _ in range(tries):
         poem = format_inscription(generate(client, system, history, 300, think=False))
         verse = unmarked(poem, language)
-        lines = [l for l in poem.splitlines() if l.strip()]
-        faults: list[tuple[str, int]] = []      # what to tell it, and how far astray (-1: never)
-        if not verse:
-            faults.append((f"Carve the god's words into {form}, {budget}.", -1))
-        if copied(poem, utterance):
-            faults.append((f"Those are the spoken words themselves, not a poem. Carve them into "
-                           f"{form}, {budget}. Keep the verdict in an image and let the rest go.", -1))
-        elif undistilled(poem, utterance, language):
-            size = measure(poem, language)
-            faults.append((f"That is {size} {counted}, more than the narrow panel holds. Carve it "
-                           f"again as {form}, {budget}, keeping only the image that carries the "
-                           "verdict.", size - limit))
-        if META_RE.search(verse) or forsakes_voice(verse):
-            # Talk of the task, or a voice not the god's: never carved, and told so.
-            faults.append((f"Give the poem alone, in the god's voice to the seeker, with no word "
-                           f"about the poem, its lines or its words: {form}, {budget}.", -1))
-        if PROSE_MARKS_RE.search(poem):
-            # Prose's marks, and so prose's thinking: asked again, it breaks the line.
-            faults.append(("Dashes, colons and semicolons belong to prose. Carve it again as a "
-                           f"poem with none of them, breaking the line wherever one stood, {budget}.", 1))
-        if not haiku and len(lines) > INSCRIPTION_LINES:
-            faults.append((f"That is {len(lines)} lines, prose cut into pieces. Carve it again as "
-                           f"{form}, {budget}.", 3))
-        # A line too wide for the narrow panel is no fault: reflowed() turns it where
-        # it breathes. Told of it, the model only cuts more lines than it may.
-        if haiku and (fault := unhaiku(verse)) is not None:
-            faults.append((f"That is not yet a haiku.\n{fault[0]}\n"
-                           f"Carve it again as a haiku, {budget}, with no punctuation.", fault[1]))
+        faults = verse_faults(poem, verse, utterance, language, budget)
         shown = verse if language in CHARACTER_COUNTED else reflowed(verse)
-        stands = all(a >= 0 for _, a in faults) and fits(shown)
-        if stands:
+        if all(a >= 0 for _, a in faults) and fits(shown):
             astray = sum(a for _, a in faults)
             if astray == 0:
                 return shown

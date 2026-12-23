@@ -255,57 +255,63 @@ class Echo:
             echoes.note("the ritual is over")
 
 
-def handler(echo: Echo) -> type[BaseHTTPRequestHandler]:
-    class Handler(BaseHTTPRequestHandler):
-        def reply(self, code: int, body: dict) -> None:
-            data = json.dumps(body).encode()
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+class EchoHandler(BaseHTTPRequestHandler):
+    """The echo's requests, from the Pi. handler() binds it to one Echo."""
 
-        def do_GET(self) -> None:
-            if self.path == "/health":
-                self.reply(200, {"ok": True, "session": echo.session is not None})
-            elif self.path == "/status":
-                self.reply(200, {"session": echo.session is not None, "log": list(echoes.LOG)})
+    echo: Echo
+
+    def reply(self, code: int, body: dict) -> None:
+        data = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self) -> None:
+        if self.path == "/health":
+            self.reply(200, {"ok": True, "session": self.echo.session is not None})
+        elif self.path == "/status":
+            self.reply(200, {"session": self.echo.session is not None, "log": list(echoes.LOG)})
+        else:
+            self.reply(404, {"error": "not found"})
+
+    def do_POST(self) -> None:
+        echo = self.echo
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(length) or b"{}")
+            if self.path == "/start":
+                echo.start(body["voice_id"], body.get("language", "en"))
+            elif self.path == "/utter":
+                by = body.get("by")
+                secs = echo.utter(
+                    body["text"],
+                    hold=body.get("hold"),
+                    by=None if by is None else float(by),
+                )
+                self.reply(200, {"ok": True, "secs": secs})
+                return
+            elif self.path == "/release":
+                self.reply(200, {"ok": True, "secs": echo.release(body["hold"])})
+                return
+            elif self.path == "/fade":
+                echo.fade(float(body.get("secs", 20.0)))
+            elif self.path == "/end":
+                echo.end()
             else:
                 self.reply(404, {"error": "not found"})
+                return
+            self.reply(200, {"ok": True})
+        except Exception as e:
+            self.reply(400, {"error": f"{type(e).__name__}: {e}"})
 
-        def do_POST(self) -> None:
-            try:
-                length = int(self.headers.get("Content-Length") or 0)
-                body = json.loads(self.rfile.read(length) or b"{}")
-                if self.path == "/start":
-                    echo.start(body["voice_id"], body.get("language", "en"))
-                elif self.path == "/utter":
-                    by = body.get("by")
-                    secs = echo.utter(
-                        body["text"],
-                        hold=body.get("hold"),
-                        by=None if by is None else float(by),
-                    )
-                    self.reply(200, {"ok": True, "secs": secs})
-                    return
-                elif self.path == "/release":
-                    self.reply(200, {"ok": True, "secs": echo.release(body["hold"])})
-                    return
-                elif self.path == "/fade":
-                    echo.fade(float(body.get("secs", 20.0)))
-                elif self.path == "/end":
-                    echo.end()
-                else:
-                    self.reply(404, {"error": "not found"})
-                    return
-                self.reply(200, {"ok": True})
-            except Exception as e:
-                self.reply(400, {"error": f"{type(e).__name__}: {e}"})
+    def log_message(self, format: str, *args) -> None:
+        print(f"  {self.command} {self.path}")
 
-        def log_message(self, format: str, *args) -> None:
-            print(f"  {self.command} {self.path}")
 
-    return Handler
+def handler(echo: Echo) -> type[BaseHTTPRequestHandler]:
+    return type("Handler", (EchoHandler,), {"echo": echo})
 
 
 def main() -> None:

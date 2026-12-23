@@ -119,12 +119,43 @@ def watch(session: Session, read: Callable[[], Vector] | None = None,
     return thread
 
 
+class Vessel:
+    """The vessel through one dialogue: its held position learned, then watched."""
+
+    def __init__(self) -> None:
+        self.began: float | None = None       # when the dialogue began
+        self.learning: list[Vector] = []
+        self.held: Vector | None = None
+        self.fallen_since: float | None = None
+
+    def fallen(self, now: float, sample: Vector) -> bool:
+        # Whether the vessel has lain fallen for HOLD_SECS, read at now. Nothing is
+        # judged while its held position is learned, nor before MIN_SECS.
+        if self.began is None:
+            self.began = now
+        if self.held is None:
+            self.learn(now, sample)
+            return False
+        if now - self.began < MIN_SECS:
+            return False
+        if angle_between(sample, self.held) < ANGLE:
+            self.fallen_since = None
+            return False
+        if self.fallen_since is None:
+            self.fallen_since = now
+            return False
+        return now - self.fallen_since >= HOLD_SECS
+
+    def learn(self, now: float, sample: Vector) -> None:
+        self.learning.append(sample)
+        if now - self.began >= LEARN_SECS:
+            self.held = mean(self.learning)
+            print("  [the vessel's held position is learned]")
+
+
 def follow(session: Session, read: Callable[[], Vector], clock: Callable[[], float],
            sleep: Callable[[float], None]) -> None:
-    began: float | None = None       # when the dialogue began
-    learning: list[Vector] = []
-    held: Vector | None = None
-    fallen_since: float | None = None
+    vessel = Vessel()
     seen_ritual = False
 
     while not (session.abort.is_set() or session.end.is_set()):
@@ -132,31 +163,9 @@ def follow(session: Session, read: Callable[[], Vector], clock: Callable[[], flo
             seen_ritual = True
         elif seen_ritual:
             return   # the ritual is over
-        if session.stage != DIALOGUE:
-            sleep(POLL_SECS)
-            continue
-        now = clock()
-        sample = read()
-        if began is None:
-            began = now
-        if held is None:
-            learning.append(sample)
-            if now - began >= LEARN_SECS:
-                held = mean(learning)
-                print("  [the vessel's held position is learned]")
-            sleep(POLL_SECS)
-            continue
-        if now - began < MIN_SECS:
-            sleep(POLL_SECS)
-            continue
-        if angle_between(sample, held) >= ANGLE:
-            if fallen_since is None:
-                fallen_since = now
-            elif now - fallen_since >= HOLD_SECS:
-                print("\n  [The vessel falls — the Entity leaves of its own accord.]\n")
-                session.ending = "tilt"
-                session.end.set()
-                return
-        else:
-            fallen_since = None
+        if session.stage == DIALOGUE and vessel.fallen(clock(), read()):
+            print("\n  [The vessel falls — the Entity leaves of its own accord.]\n")
+            session.ending = "tilt"
+            session.end.set()
+            return
         sleep(POLL_SECS)
