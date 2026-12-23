@@ -1,5 +1,8 @@
+"""Tests for the Mac's local model service (echo_server/local_models.py)."""
+
 from __future__ import annotations
 
+import importlib.util
 import sys
 import threading
 import unittest
@@ -8,8 +11,12 @@ from types import SimpleNamespace
 
 import numpy as np
 
+# The service's packages are installed only on the Mac (echo_server/requirements.txt).
+if importlib.util.find_spec("fastapi") is None:
+    raise unittest.SkipTest("the local model service runs on the Mac; fastapi is not installed")
+
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "echo_server"))
 
 from local_models import LocalModels
 

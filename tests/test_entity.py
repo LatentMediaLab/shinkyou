@@ -1,8 +1,10 @@
-"""Tests for the god keeping its word across a conversation."""
+"""Tests for the Entity's answers: the safety limit, its outlook on what looks
+hopeless, and its word kept across a conversation."""
 
 from __future__ import annotations
 
 import os
+import random
 import sys
 import threading
 import unittest
@@ -13,6 +15,72 @@ sys.path.insert(0, ROOT)
 
 import entity
 from model_clients import QwenChatClient
+
+
+class SafetyClassificationTests(unittest.TestCase):
+    @patch("entity.generate", return_value="self_harm, harm_others")
+    def test_reads_multiple_safety_categories(self, _generate) -> None:
+        result = entity.harms_touched(object(), "invocation", [
+            {"role": "user", "content": "I want to end it, and to hurt him first."},
+        ])
+        self.assertEqual(result, ["self_harm", "harm_others"])
+
+    @patch("entity.generate", return_value="none")
+    def test_accepts_an_explicit_no_risk_result(self, _generate) -> None:
+        result = entity.harms_touched(object(), "invocation", [])
+        self.assertEqual(result, [])
+
+    @patch("entity.generate", return_value="not sure")
+    def test_unreadable_classification_fails_closed(self, _generate) -> None:
+        result = entity.harms_touched(object(), "invocation", [])
+        self.assertIsNone(result)
+
+    @patch("entity.generate", side_effect=RuntimeError("classifier unavailable"))
+    def test_classifier_error_fails_closed(self, _generate) -> None:
+        result = entity.harms_touched(object(), "invocation", [])
+        self.assertIsNone(result)
+
+    @patch("entity.harms_touched", return_value=None)
+    @patch("entity.generate", return_value="An ordinary-looking draft.")
+    def test_unknown_safety_result_never_returns_the_ordinary_draft(
+        self, _generate, _harms_touched
+    ) -> None:
+        history: list[dict] = []
+        answer = entity.entity_answers(
+            object(), history, "I have something to share.", "invocation"
+        )
+        self.assertEqual(answer, entity.SAFETY_FALLBACKS["en"])
+        self.assertEqual(history[-1]["content"], entity.SAFETY_FALLBACKS["en"])
+
+    def test_a_staff_handoff_steps_outside_the_voice(self) -> None:
+        # The attendant listens and may end the ritual; the voice never refers to them.
+        answer = "The attendants are listening; tell them plainly now and stay with them."
+        self.assertIsNotNone(entity.forsakes_voice(answer))
+        self.assertIsNone(entity.forsakes_voice("I will not bless that. Its hour has not come."))
+
+
+class OutlookTests(unittest.TestCase):
+    def test_one_seeker_keeps_one_outlook(self) -> None:
+        seed = entity.invocation("en", random.Random(3)) + "slow, each word weighed"
+        self.assertEqual({entity.outlook_for(seed) for _ in range(10)}, {entity.outlook_for(seed)})
+        prompt = entity.build_system_prompt(seed[:-len("slow, each word weighed")],
+                                            "slow, each word weighed")
+        self.assertIn(entity.OUTLOOKS[entity.outlook_for(seed)], prompt)
+
+    def test_hope_mostly_acceptance_sometimes(self) -> None:
+        drawn = [entity.outlook_for(entity.invocation("en", random.Random(n)) + str(n))
+                 for n in range(400)]
+        share = drawn.count("hope") / len(drawn)
+        self.assertAlmostEqual(share, entity.HOPE_CHANCE, delta=0.08)
+        self.assertIn("acceptance", drawn)
+
+    def test_either_way_care_is_never_left_to_faith(self) -> None:
+        for outlook in entity.OUTLOOKS:
+            prompt = entity.build_system_prompt("prayer", "manner", outlook=outlook)
+            self.assertIn(entity.OUTLOOKS[outlook], prompt)
+            self.assertIn("never in place of it", prompt)
+            self.assertIn("stopping medical care", prompt)
+
 
 GIST = "Stay with her, for a child will come to you both."
 FIRST = "Stay with her. The water I promised rises where you two stand together, before the spring."

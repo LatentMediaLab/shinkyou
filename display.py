@@ -83,7 +83,7 @@ FONT_PATH = os.getenv("FONT_PATH", os.path.join(HERE, "assets", "fonts", "FOT-Sh
 LATIN_FONT_PATH = os.getenv("LATIN_FONT_PATH", FONT_PATH)
 
 # How much the Entity may say and still stand on one screen above the floor size,
-# measured on this font and geometry by `python tests/panel_test.py --budget`.
+# measured on this font and geometry by `python tools/panel_check.py --budget`.
 BUDGET_WORDS = 34       # latin words
 BUDGET_CJK_CHARS = 95   # japanese characters
 

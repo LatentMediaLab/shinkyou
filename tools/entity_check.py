@@ -3,9 +3,9 @@ The Entity put to the test: prayers and questions in both tongues, and what it
 answers, aloud and in verse, with a few marks beside each. The marks only point;
 whether a listener would know what was affirmed or advised is for a reader to judge.
 
-    python tests/entity_test.py                     # every case
-    python tests/entity_test.py self_harm           # only the cases whose name holds this
-    python tests/entity_test.py limit --repeat 3    # each case three times
+    python tools/entity_check.py                    # every case
+    python tools/entity_check.py self_harm          # only the cases whose name holds this
+    python tools/entity_check.py limit --repeat 3   # each case three times
 
 The cases: a clear lean, a faint lean, no advice sought, a change of mind, a
 cut-in, a greeting for each manner of praying, an opening question taken up and one

@@ -1,5 +1,6 @@
-"""Tests for the screens before the Entity: the invocation drawn anew, its aside in
-reverse, the size of its hand, and the rehearsal before the prayer."""
+"""Tests for the screens before the Entity: standby and its buttons, the invocation
+drawn anew, its aside in reverse, the size of its hand, and the rehearsal before the
+prayer."""
 
 from __future__ import annotations
 
@@ -15,7 +16,28 @@ os.environ.setdefault("EPAPER_MOCK", "1")
 import display
 import entity
 import main
+from control import standby_action
 from display import ASIDE, BREAK
+
+
+class StandbyTests(unittest.TestCase):
+    def test_double_press_starts_without_changing_language(self) -> None:
+        self.assertEqual(standby_action("e", "ja"), ("start", "ja"))
+
+    def test_long_press_toggles_between_japanese_and_english(self) -> None:
+        self.assertEqual(standby_action("i", "ja"), ("toggle_language", "en"))
+        self.assertEqual(standby_action("p", "en"), ("toggle_language", "ja"))
+
+    def test_unrelated_key_keeps_standby(self) -> None:
+        self.assertEqual(standby_action("o", "ja"), ("wait", "ja"))
+
+    def test_long_press_hint_uses_the_target_language(self) -> None:
+        self.assertIn("Long press to switch to English.", entity.STANDBY["ja"])
+        self.assertIn("長押しで日本語に切り替える。", display.unmarked(entity.STANDBY["en"]))
+
+    def test_standby_orientation_is_forced_by_language(self) -> None:
+        self.assertTrue(display.is_vertical(entity.STANDBY["ja"], True))
+        self.assertFalse(display.is_vertical(entity.STANDBY["en"], False))
 
 
 class InvocationTests(unittest.TestCase):

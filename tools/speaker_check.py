@@ -3,7 +3,7 @@ A sound looped on the echo's speakers, to set each one's loudness. It sounds
 through ECHO_OUTPUTS at the echo's own level, as a true echo, so what is set
 here is what a ritual will sound like. Run it on the Mac.
 
-  python tests/speaker_test.py
+  python tools/speaker_check.py
 
 Then type a command and press Enter:
   1 2 3 …   solo that speaker, looping

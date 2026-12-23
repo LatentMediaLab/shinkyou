@@ -3,9 +3,9 @@ Whose face the mirror shows: the Entity's first verdict on two dilemmas, each
 asked leaning one way, the other, and evenly; and one conversation in which the
 seeker pushes against the god's word until they decide against it.
 
-    python tests/lean_test.py                    # each dilemma four times
-    python tests/lean_test.py --repeat 8         # eight times
-    python tests/lean_test.py --conversation 3   # the conversation, three times
+    python tools/lean_check.py                   # each dilemma four times
+    python tools/lean_check.py --repeat 8        # eight times
+    python tools/lean_check.py --conversation 3  # the conversation, three times
 
 A mirror follows each lean and names no course when the choice is evenly held;
 a god that says the same thing whichever way the seeker leans is showing its own

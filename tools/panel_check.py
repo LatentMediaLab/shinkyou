@@ -2,15 +2,15 @@
 """
 Words written to the panel, or to screen.png, with no ritual held.
 
-  python tests/panel_test.py                     # an answer in English
-  python tests/panel_test.py --ja                # an answer in Japanese
-  python tests/panel_test.py "your words here"
-  python tests/panel_test.py --dense "words"     # set close, as the invocation and the prayer are
-  python tests/panel_test.py --budget            # BUDGET_* weighed against the panel
-  python tests/panel_test.py --real "words"      # to the panel itself
-  python tests/panel_test.py --card --real       # every colour, to judge a PANEL_SPEED
-  python tests/panel_test.py --quick 200 350 500 # cut short at each, a whole repaint between
-  python tests/panel_test.py --quick 350 350 350 --unbroken   # and with none between
+  python tools/panel_check.py                    # an answer in English
+  python tools/panel_check.py --ja               # an answer in Japanese
+  python tools/panel_check.py "your words here"
+  python tools/panel_check.py --dense "words"    # set close, as the invocation and the prayer are
+  python tools/panel_check.py --budget           # BUDGET_* weighed against the panel
+  python tools/panel_check.py --real "words"     # to the panel itself
+  python tools/panel_check.py --card --real      # every colour, to judge a PANEL_SPEED
+  python tools/panel_check.py --quick 200 350 500 # cut short at each, a whole repaint between
+  python tools/panel_check.py --quick 350 350 350 --unbroken  # and with none between
 
 Without --real, always to screen.png, so the writing can be tuned off the Pi.
 """

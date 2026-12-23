@@ -1,3 +1,5 @@
+"""Tests for the echo on the Mac (echo_server/echoes.py and server.py)."""
+
 from __future__ import annotations
 
 import random
@@ -10,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT.parent)]
+sys.path[:0] = [str(ROOT / "echo_server"), str(ROOT)]
 
 import echoes
 import server
