@@ -16,6 +16,9 @@ soundfile
 # e-paper rendering
 Pillow
 
+# Reading Japanese aloud, to count each haiku line's on (entity.py)
+pykakasi
+
 # Waveshare driver dependencies — Raspberry Pi only
 spidev; sys_platform == "linux"
 gpiozero; sys_platform == "linux"

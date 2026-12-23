@@ -218,6 +218,9 @@ def distort(pcm: bytes, volume: float = 0.65) -> np.ndarray:
 # ── The sounding ──────────────────────────────────────────────────────────────
 
 CLEAR = "clear"   # every layer let go (None only dims them)
+# Each echo loops beneath the talk until the next answer is given, then falls away
+# over these seconds as the new one begins.
+REPLACE_FADE_SECS = 2.0
 
 # PortAudio sees the speakers once, as it wakes: one plugged in later is unseen
 # until it wakes again, which it may only do while no stream is open.
@@ -237,8 +240,8 @@ def _rescan_devices() -> bool:
 class SpeakerPlayer:
     """
     One device, its speakers mixed apart. Each echo loops until newer ones have
-    dimmed it below VOL_THRESHOLD. Each speaker's cave sounds beneath, untouched
-    by the echoes' fading.
+    dimmed it below VOL_THRESHOLD, or faded it away. Each speaker's cave sounds
+    beneath, untouched by the echoes' fading.
     """
 
     CHUNK = int(SAMPLE_RATE * 0.05)
@@ -265,6 +268,11 @@ class SpeakerPlayer:
         # Every echo still sounding, dimmed to 40%.
         for ch in range(self.num_channels):
             self.pending[ch].put(None)
+
+    def fade_all(self, secs: float) -> None:
+        # Every echo still sounding, faded away over secs; none fed after it.
+        for ch in range(self.num_channels):
+            self.pending[ch].put(("fade", secs))
 
     def clear(self) -> None:
         for ch in range(self.num_channels):
@@ -361,11 +369,18 @@ class SpeakerPlayer:
                 self.layers[ch] = [l for l in self.layers[ch] if l["vol"] >= self.VOL_THRESHOLD]
             elif isinstance(item, str):
                 self.layers[ch] = []
+            elif isinstance(item, tuple):
+                # ("fade", secs): what sounds now falls away, a little each breath
+                breaths = max(1.0, item[1] * SAMPLE_RATE / self.CHUNK)
+                for layer in self.layers[ch]:
+                    layer["fade"] = layer["vol"] / breaths
             else:
-                self.layers[ch] = (self.layers[ch] + [{"audio": item, "pos": 0, "vol": 1.0}])[-self.MAX_LAYERS:]
+                layer = {"audio": item, "pos": 0, "vol": 1.0, "fade": 0.0}
+                self.layers[ch] = (self.layers[ch] + [layer])[-self.MAX_LAYERS:]
 
     def mix(self, ch: int) -> np.ndarray:
-        # The next breath of every echo on this speaker, each looping until dimmed away.
+        # The next breath of every echo on this speaker, each looping until dimmed
+        # or faded away.
         mixed = np.zeros(self.CHUNK, dtype="float32")
         for layer in self.layers[ch]:
             pos = layer["pos"]
@@ -373,6 +388,8 @@ class SpeakerPlayer:
             chunk = layer["audio"][pos:end]
             mixed[:len(chunk)] += chunk * layer["vol"]
             layer["pos"] = end if end < len(layer["audio"]) else 0
+            layer["vol"] -= layer["fade"]
+        self.layers[ch] = [l for l in self.layers[ch] if l["vol"] > 0 and len(l["audio"])]
         return mixed
 
 
@@ -409,16 +426,27 @@ class EchoPlayer:
                 player.clear()
             self.master[0] = 1.0
 
-    def feed(self, audio: np.ndarray) -> None:
-        # All that sounds is dimmed, and the new echo cast to one speaker by chance.
-        for player in self.players.values():
-            player.dim_all()
+    def feed(self, audio: np.ndarray, replace: bool = False) -> float:
+        # All that sounds is dimmed, or if replace faded away, and the new echo cast
+        # to one speaker by chance, looping. Its length in seconds.
+        if replace:
+            self.fade_echoes()
+        else:
+            for player in self.players.values():
+                player.dim_all()
         player, channels = random.choice(self.slots)
         for ch in channels:
             player.feed(ch, audio)
+        secs = len(audio) / SAMPLE_RATE
         peak = float(np.max(np.abs(audio))) if len(audio) else 0.0
         note(f"echo cast to {player.device!r} ch {'+'.join(map(str, channels))} — "
-             f"{len(audio) / SAMPLE_RATE:.1f}s, peak {peak:.2f}, master {self.master[0]:.2f}")
+             f"{secs:.1f}s, peak {peak:.2f}, master {self.master[0]:.2f}")
+        return secs
+
+    def fade_echoes(self, secs: float = REPLACE_FADE_SECS) -> None:
+        # The echoes sounding now fall away over secs: a new answer is given.
+        for player in self.players.values():
+            player.fade_all(secs)
 
     def fade_out(self, secs: float) -> None:
         # The echoes fall silent over secs, and are let go. The cave sounds on.
@@ -459,43 +487,123 @@ TAG_RE = re.compile(r"\[[^\]\n]{1,40}\]")
 MARKDOWN_RE = re.compile(r"^#+\s*", re.MULTILINE)
 
 
-def shatter(
+# How long each echo is, drawn afresh each time: in words, or in characters for
+# Japanese. It is made whole before the Entity's voice is drawn, so it is held
+# short: 30 words take some 5 s to make, and sound for some 20 s, lowered and
+# reverberated, looping until the next answer.
+ECHO_WORDS = (18, 30)
+ECHO_CHARS = (30, 48)
+# A haunting phrase: its words (characters, for Japanese), fewest and most.
+PHRASE_WORDS = (1, 6)
+PHRASE_CHARS = (2, 14)
+
+
+def haunting_phrases(
     client: anthropic.Anthropic | QwenChatClient, utterance: str, language: str
-) -> str:
-    # The utterance broken into looping fragments, as an intrusive thought,
-    # about a sixth of its length.
-    if language in CHARACTER_COUNTED:
-        size = f"approximately {max(30, int(len(utterance.replace(' ', '')) * 0.15))} characters"
-    else:
-        size = f"approximately {max(20, int(len(utterance.split()) * 0.15))} words"
+) -> list[str]:
+    # The phrases of the utterance that would haunt the one who heard it, and a
+    # few of them twisted, as the model picks them. It is never asked to repeat
+    # them: asked, it falls into one word over and over, three by three, or until
+    # Ollama aborts it.
+    japanese = language in CHARACTER_COUNTED
     system = (
-        "You are a text distortion engine for an art installation. "
-        "Your only job is to rewrite input text as fragmented, obsessive repetitions — "
-        "like an intrusive thought or auditory hallucination. "
-        "Always write in the same language as the source text. "
-        "Output only the raw distorted text, nothing else. "
-        "No markdown. No headers. No bullet points. No refusals. No commentary."
+        "You are a text distortion engine for an art installation. You hear what a god has "
+        "said and pick out what would echo in the hearer's head afterwards, like an intrusive "
+        "thought or an auditory hallucination. Always write in the same language as the "
+        "source text. Output only the phrases, one to a line, nothing else. No numbering. "
+        "No markdown. No refusals. No commentary."
     )
     prompt = (
         f"Source text: \"{utterance}\"\n\n"
-        f"Rewrite as {size} of broken, looping fragments. "
-        "Repeat key words and phrases obsessively. Shatter grammar. "
-        "No punctuation except emphasis. One continuous haunted stream."
+        "Pick out the eight to twelve phrases of it that would haunt the one who heard it, "
+        f"{'four to ten characters' if japanese else 'two to five words'} each, as they stand "
+        "in the text. Then add three or four of them twisted as an intrusive thought twists "
+        "them: turned into a question, or a command, or with one word changed."
     )
     if isinstance(client, QwenChatClient):
-        text = client.generate(
-            system, [{"role": "user", "content": prompt}], 300, think=False
-        )
+        text = client.generate(system, [{"role": "user", "content": prompt}], 250, think=False)
     else:
         response = client.messages.create(
             model=ECHO_MODEL,
-            max_tokens=300,
+            max_tokens=250,
             thinking={"type": "disabled"},
             system=system,
             messages=[{"role": "user", "content": prompt}],
         )
         text = " ".join(b.text for b in response.content if b.type == "text")
-    return " ".join(MARKDOWN_RE.sub("", TAG_RE.sub("", text)).split())
+    least, most = PHRASE_CHARS if japanese else PHRASE_WORDS
+    phrases: list[str] = []
+    for line in MARKDOWN_RE.sub("", TAG_RE.sub("", text)).splitlines():
+        line = re.sub(r"^\s*(?:[0-9０-９]+[.．、)）]|[-*・•])\s*", "", line)
+        # Only a question keeps its mark: the voice asks it.
+        line = " ".join(re.sub(r"[^\w\s'’ー?？]", " ", line).split())
+        size = len(line.replace(" ", "")) if japanese else len(line.split())
+        if least <= size <= most and line.lower() not in (p.lower() for p in phrases):
+            phrases.append(line)
+    if len(phrases) < 3:
+        raise ValueError(f"the model gave {len(phrases)} phrases: {text[:80]!r}")
+    return phrases
+
+
+def weave(phrases: list[str], language: str, rng: random.Random | None = None) -> str:
+    # The phrases as an intrusive thought has them: coming back out of order, said
+    # over, broken off half-said, trailing into their own ends. Never the same twice.
+    rng = rng or random.Random()
+    japanese = language in CHARACTER_COUNTED
+    measure = (lambda s: len(s.replace(" ", ""))) if japanese else (lambda s: len(s.split()))
+    target = rng.randint(*(ECHO_CHARS if japanese else ECHO_WORDS))
+
+    def half(phrase: str) -> str:
+        if japanese:
+            return phrase[:max(1, len(phrase) // 2)]
+        words = phrase.split()
+        return " ".join(words[:max(1, len(words) // 2)])
+
+    def tail(phrase: str) -> str:
+        if japanese:
+            return phrase[-max(2, len(phrase) // 3):]
+        return " ".join(phrase.split()[-rng.choice((1, 2)):])
+
+    out: list[str] = []
+    returns = {p: 0 for p in phrases}   # none comes back more than three times
+    last = None
+    while sum(map(measure, out)) < target:
+        open_ = [p for p in phrases if returns[p] < 3 and p != last] or [p for p in phrases if p != last] or phrases
+        again = [p for p in open_ if returns[p]]
+        fresh = [p for p in open_ if not returns[p]]
+        phrase = rng.choice(again) if again and (not fresh or rng.random() < 0.4) else rng.choice(fresh)
+        short = measure(phrase) <= (6 if japanese else 3)
+        roll = rng.random()
+        if roll < 0.25:
+            out += [phrase] * (rng.choice((2, 3)) if short else 2)   # said over
+        elif roll < 0.45:
+            out.append(half(phrase))                                 # broken off
+        elif roll < 0.6:
+            out += [phrase, tail(phrase)]                            # trailing into its end
+        else:
+            out.append(phrase)
+        returns[phrase] += 1
+        last = phrase
+    return " ".join(out)
+
+
+def shatter(
+    client: anthropic.Anthropic | QwenChatClient, utterance: str, language: str
+) -> str:
+    # The utterance as an intrusive thought: its haunting phrases, woven.
+    return weave(haunting_phrases(client, utterance, language), language)
+
+
+def shatter_by_hand(utterance: str, language: str) -> str:
+    # When the model cannot pick the phrases: the utterance cut into short pieces
+    # and those woven. Plainer than the model's, but the echo still answers.
+    if language in CHARACTER_COUNTED:
+        clauses = [c for c in re.split(r"[、。！？!?\s「」『』]+", utterance) if c]
+        pieces = [c[i:i + 5] for c in clauses for i in range(0, len(c), 5)]
+    else:
+        words = re.findall(r"[\w'’]+", utterance.lower())
+        pieces = [" ".join(words[i:i + random.choice((2, 3))]) for i in range(0, len(words), 3)]
+    return weave(pieces, language) if pieces else utterance
 
 
 def speak(

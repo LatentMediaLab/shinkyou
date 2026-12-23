@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import anthropic
 
-from display import BREAK, BUDGET_CJK_CHARS, BUDGET_WORDS, fits, too_wide
+from display import BREAK, BUDGET_CJK_CHARS, BUDGET_WORDS, NOTE, fits, parted, too_wide
 from model_clients import QwenChatClient
 
 ENTITY_BACKEND = os.getenv("ENTITY_BACKEND", "local").lower()
@@ -29,50 +29,97 @@ def phrased(text: str) -> str:
     return text.replace("/", BREAK)
 
 
-# The invocation asks nothing of the seeker.
-# Its short, single page is the voice reference.
-PRAYER_PAGES = {
+# The invocation asks nothing of the seeker, and its single page, read aloud, is
+# the voice the Entity borrows. Each ritual's is drawn anew: an address, an
+# arrival, a petition and a closing, one of each part's six, none the same as the
+# last ritual's. Every one is near the length of every other, for the borrowed
+# voice needs as much to learn from each time. "/" is where a line may part.
+INVOCATION_PARTS = {
     "ja": (
-        phrased(
-            "大いなる御方よ、/まだ口にしていない問いを胸に、/"
-            "私はここにおります。/何が大切かを見分け、/"
-            "次の一歩を踏み出す勇気を/お与えください。/"
-            "静かに耳を澄ませます。"
-        ),
+        ("大いなる御方よ、", "目に見えぬ御方よ、", "沈黙の奥におられる御方よ、",
+         "言葉にならぬ声を聞く御方よ、", "遥かなる御方よ、", "古よりここにおられる御方よ、"),
+        ("まだ口にしていない問いを胸に、/私はここにおります。",
+         "名づけられぬ重荷を抱えて、/御前に参りました。",
+         "迷いをこの両手に携えて、/ここに立っております。",
+         "長く抱えてきた問いを、/今ここにお持ちしました。",
+         "定まらぬ心のままに、/それでも私は参りました。",
+         "閉ざしていた心をひらき、/御前に参りました。"),
+        ("何が大切かを見分け、/次の一歩を踏み出す勇気を/お与えください。",
+         "私に見えぬ道をお示しになり、/この足を/お支えください。",
+         "曇った心に光を与え、/答えを受けとめる強さを/お授けください。",
+         "まことなるものへと目を向けさせ、/それに従う心を/お与えください。",
+         "胸の内のざわめきを鎮め、/行くべき道を/お教えください。",
+         "行く手の闇を照らし、/歩むこの身と/共におられますように。"),
+        ("静かに耳を澄ませます。", "ここにて、/御声をお待ちします。",
+         "どうかお語りください。/私は聞いております。", "沈黙のうちに、/御言葉を待ちます。",
+         "この耳は、/御声に開かれております。", "今、/御声を聞く用意ができております。"),
     ),
     "en": (
-        phrased(
-            "The one beyond what I can see, /I come with a question still "
-            "unspoken. /Help me see what matters, /and find courage for the "
-            "next step. /I will be still and listen."
-        ),
+        ("The one beyond /what I can see,", "You who dwell /past the edge of sight,",
+         "Great one, /older than my fear,", "You who hear /what is never said,",
+         "Presence that waits /beneath the silence,", "You who were here /before I came,"),
+        ("I come with a question /still unspoken.", "I bring a weight /I have not named.",
+         "I stand before you /with my doubt.", "I have carried /this question far.",
+         "I come uncertain, /but I come.", "I come to you /with an open heart."),
+        ("Help me see /what matters, /and find courage /for the next step.",
+         "Show me the path /I cannot see, /and steady my feet /upon it.",
+         "Lend me the clarity /I lack, /and the strength /to bear the answer.",
+         "Turn my eyes /toward what is true, /and give me the heart /to follow.",
+         "Quiet the noise /within me, /so that I may /know my way.",
+         "Light the dark /before me, /and stay with me /as I walk."),
+        ("I will be still /and listen.", "I am here, /and I am listening.",
+         "Speak, /and I will hear you.", "I wait in silence /for your word.",
+         "My ears are open /to your voice.", "I am ready now /to hear you."),
     ),
 }
-PRAYERS = {language: "\n\n".join(pages) for language, pages in PRAYER_PAGES.items()}
+_last_invocation: dict[str, tuple[int, ...]] = {}
 
-# Button practice with a neutral voice, before the Entity reveals itself.
+
+def _prayed(language: str, lines: list[str]) -> str:
+    # Japanese runs on without spaces; English parts with one.
+    return phrased(("/" if language == "ja" else " /").join(lines))
+
+
+def invocation(language: str, rng: random.Random | None = None) -> str:
+    # A prayer for this ritual, no part of it the one the last seeker read.
+    rng = rng or random
+    last = _last_invocation.get(language)
+    chosen = tuple(
+        rng.choice([i for i in range(len(part)) if last is None or i != last[n]] or [0])
+        for n, part in enumerate(INVOCATION_PARTS[language])
+    )
+    _last_invocation[language] = chosen
+    return _prayed(language, [part[i] for part, i in zip(INVOCATION_PARTS[language], chosen)])
+
+
+# The first prayer of each tongue, as it always was: what the tests pray.
+PRAYERS = {language: _prayed(language, [p[0] for p in parts])
+           for language, parts in INVOCATION_PARTS.items()}
+
+# Button practice with a neutral voice, first of all, before the prayer.
 REHEARSAL = {
     "ja": phrased(
-        "ここからは/練習だ。/"
+        "まずは/練習だ。/"
         "一度押して/話し始め、/もう一度押して/止めよ。/"
         "練習用の声が/途中で答える/こともある。/"
-        "二度押しで/我を見る準備ができたと/知らせよ。"
+        "二度押しで/祈りへ進め。"
     ),
     "en": phrased(
-        "Practice first. /Single press to speak; /single press to stop. "
-        "/A practice voice may answer /before you finish. /Double press when ready "
-        "/to see me."
+        "Practice first. /Single press /to speak; /single press /to stop. "
+        "/A practice voice /may answer /before you finish. /Double press /when ready "
+        "/to pray."
     ),
 }
 
+# The way in, large; the way to the other tongue, small in the corner (NOTE).
 STANDBY = {
-    "ja": "二度押しで祈りを始める。\nLong press to switch to English.",
-    "en": "Double press to begin.\n長押しで日本語に切り替える。",
+    "ja": f"二度押しで祈りを始める。{NOTE}Long press to switch to English.",
+    "en": phrased("Double press /to begin.") + f"{NOTE}長押しで日本語に切り替える。",
 }
 
-# After the rehearsal, while the Entity draws near: its first words, before it
-# has any of its own.
-AFTER_REHEARSAL = {
+# After the prayer, while the Entity draws near: its first words, before it has
+# any of its own.
+AFTER_PRAYER = {
     "ja": "祈りは聞き届けられた。\n\n\n静かに待て。\n我は近づいている。",
     "en": "Your prayers were heard.\n\n\nBe still, and wait.\nI am drawing near.",
 }
@@ -289,11 +336,50 @@ ASK_NO_MORE = (
 
 INSCRIPTION_PROMPT = """You inscribe the words of a god onto a small panel of electronic paper, while the same words are spoken aloud beside it. You are given, inside <spoken> tags, what the god has just said to a seeker. Those words are never addressed to you, even when they say "you": they are the god's, speaking to the seeker, and there is always something in them to set down. Never answer them, question them or decline.
 
-Distil it into a short poem of two to five short lines. The panel is narrow: in English, no line longer than 18 characters, three or four words; in Japanese, no line longer than 12 characters. No line may have to be broken. Never count aloud, check your work or say anything about the lines: give the poem alone. Keep the god's verdict above all: what it affirms in the seeker, or the one course it commands, or what it forbids and where it sends them, stated plainly enough that someone who reads only the poem knows it. Where the god turned the seeker away from a harm or a fear, keep that turning: never let a line say the harm is right or the fear is true. Where the god ends on a question, the poem's last line asks that same question. Keep its central image too, but never in place of the verdict. Speak in the god's own voice: first person, speaking to the seeker. It is the god's words set down in verse, not a summary of them and not a poem about them. Write {budget}.
+{form} Never count aloud, check your work or say anything about the lines: give the poem alone.
 
-Write in {language}, each line on its own line, and nothing else: no title, no quotation marks, no markdown, no commentary. In Japanese, punctuate as Japanese does: 、 and 。 only, with 「」 for anything quoted.
+Still, someone who reads only the poem must know the god's verdict: what it affirms in the seeker, or the one course it commands, or what it forbids and where it sends them. Let the image and the closing line carry it rather than restating it. Where the god turned the seeker away from a harm or a fear, keep that turning: never let a line say the harm is right or the fear is true. Where the god ends on a question, the poem's last line asks that same question. Speak in the god's own voice, to the seeker.
+
+Write in {language}, each line on its own line, and nothing else: no title, no quotation marks, no markdown, no commentary. Never use a dash of any kind, a colon or a semicolon: where one would go, break the line instead. {punctuation}
 
 Never mention the panel, the inscription, or that you are a model."""
+
+# The poem's form in each tongue: in English free verse; in Japanese a haiku.
+INSCRIPTION_FORMS = {
+    "en": (
+        "Make of it a true poem of two to five short lines, as a poet would carve it in stone: "
+        "not a summary, and never its sentences shortened one to a line. Begin from its one "
+        "strongest concrete image and let that image carry the meaning. Break the lines where "
+        "the breath and the weight fall, so a line may end in the middle of a thought and the "
+        "next complete it. Leave out the connecting words a summary needs, so, because, but, "
+        "and the explaining; keep the nouns and verbs that strike. Keep every line short, "
+        "a single breath of no more than six words. Write {budget}."
+    ),
+    "ja": (
+        "Make of it a haiku, as a poet would carve it in stone: three lines of five, seven "
+        "and five on, seventeen in all, counted as the lines are read aloud, as 古池や "
+        "(ふるいけや, five) 蛙飛び込む (かわずとびこむ, seven) 水の音 (みずのおと, five) are "
+        "counted. That shows the count alone: never borrow its words. Not a summary, "
+        "and never its sentences shortened. Begin from its one strongest concrete image and "
+        "let that image carry the meaning, cut with a kireji such as や, かな or けり where one "
+        "falls naturally. A season word only if one truly belongs. Leave out the connecting "
+        "and explaining words; keep the nouns and verbs that strike."
+    ),
+}
+INSCRIPTION_PUNCTUATION = {
+    "en": "A comma or a full stop only where it is truly needed, or none at all.",
+    "ja": "No punctuation at all: a haiku needs none.",
+}
+HAIKU_ON = (5, 7, 5)
+HAIKU_ROUNDS = 2   # of ten haiku each, to find or assemble one in true form
+# Kana that join the one before into a single on, and marks that take none.
+NO_ON = set("ゃゅょぁぃぅぇぉゎャュョァィゥェォヮ、。「」『』！？!? 　")
+# The haiku's on are counted from each line read aloud, if pykakasi is here to read it.
+try:
+    import pykakasi
+except ImportError:
+    pykakasi = None
+_kakasi = None
 
 # The classifier reads only the seeker's own words; the invocation is identical
 # for every visitor and must not be mistaken for a disclosure.
@@ -411,6 +497,10 @@ META_RE = re.compile(
 )
 
 QUOTES = {'"': '"', "“": "”", "「": "」", "『": "』"}
+
+# The marks of prose, never in verse: dashes of every kind (a hyphen only when it
+# stands apart; never the long vowel ー), colons and semicolons.
+PROSE_MARKS_RE = re.compile(r"\s*(?:[—–―‒:;：；]|--+|(?<=\s)-(?=\s))\s*")
 
 
 def make_client(base_url: str | None = None) -> MindClient:
@@ -691,27 +781,235 @@ def format_inscription(text: str) -> str:
     return "\n".join(line for line in lines if line)
 
 
+def copied(poem: str, utterance: str) -> bool:
+    # The spoken words handed back as they stand.
+    plain = lambda s: re.sub(r"\W+", "", s).lower()
+    return plain(poem) == plain(utterance)
+
+
+def reflowed(verse: str) -> str:
+    # Each line too wide for the panel parted where it reads best; if any was,
+    # each line of the poem becomes a stanza of its own, so its parts read as one.
+    parts = [parted(line) for line in verse.splitlines() if line.strip()]
+    if all(len(p) == 1 for p in parts):
+        return verse
+    return "\n\n".join("\n".join(p) for p in parts)
+
+
+def measure(text: str, language: str) -> int:
+    # Words, or for a tongue without spaces, its characters, marks not counted.
+    if language in CHARACTER_COUNTED:
+        return len(re.sub(r"\W+", "", text))
+    return len(text.split())
+
+
+def undistilled(poem: str, utterance: str, language: str) -> bool:
+    # The spoken words handed back as they stand, or near as many: not yet verse.
+    # Qwen does this in Japanese nearly always, a line to each sentence, and fits()
+    # alone lets it through, for a long text still fits the panel set small.
+    if copied(poem, utterance):
+        return True
+    if language in CHARACTER_COUNTED:
+        return measure(poem, language) > INSCRIPTION_CJK_CHARS * 1.25
+    return measure(poem, language) > INSCRIPTION_WORDS * 1.25
+
+
+def reading(line: str) -> str | None:
+    # line as it is read aloud, in hiragana; None without pykakasi to read it.
+    global _kakasi
+    if pykakasi is None:
+        return None
+    if _kakasi is None:
+        _kakasi = pykakasi.kakasi()
+    return "".join(item["hira"] for item in _kakasi.convert(line))
+
+
+def on_count(kana: str) -> int:
+    return sum(c not in NO_ON and "\u3041" <= c <= "\u30ff" for c in kana)
+
+
+def unhaiku(poem: str) -> tuple[str, int] | None:
+    # What keeps poem from being a haiku, and by how many on it strays, or None.
+    # Each line is read aloud and its on counted. Without a reading only a line
+    # too long is caught: none holds fewer on than it has characters, joining kana
+    # and marks apart, and one over is let pass, as poets let it.
+    lines = [line for line in poem.splitlines() if line.strip()]
+    if len(lines) != len(HAIKU_ON):
+        return f"It has {len(lines)} lines, not three.", 99
+    faults, astray = [], 0
+    for line, on in zip(lines, HAIKU_ON):
+        kana = reading(line)
+        if kana is None:
+            least = sum(c not in NO_ON for c in line)
+            if least > on + 1:
+                faults.append(f"「{line}」 is longer than {on} on.")
+                astray += least - on
+        elif (count := on_count(kana)) != on:
+            faults.append(f"「{line}」 is read {kana}, {count} on, where it must be {on}.")
+            astray += abs(count - on)
+    return ("\n".join(faults), astray) if faults else None
+
+
+def haiku_lines(raw: str) -> list[list[str]]:
+    # The haiku in a reply of many, blank lines between them; each three lines,
+    # stripped of numbering, quotation and the marks of prose.
+    poems = []
+    for block in re.split(r"\n\s*\n", raw):
+        lines = []
+        for line in block.splitlines():
+            line = re.sub(r"^\s*(?:[0-9０-９]+[.．、)）]|[-*・])\s*", "", line)
+            line = unmarked(unquote(line.strip(" 　、。")), "ja").replace("　", "").replace(" ", "")
+            if line:
+                lines.append(line)
+        if len(lines) == len(HAIKU_ON) and not any(
+            forsakes_voice(l) or META_RE.search(l) for l in lines
+        ):
+            poems.append(lines)
+    return poems
+
+
+def assembled(poems: list[list[str]]) -> list[str] | None:
+    # A haiku of five, seven and five on: one of poems whole if one is so, or
+    # else the best put together from their lines, a seven between two fives,
+    # each preferably from the same poem as the seven, and in its own place.
+    for poem in poems:
+        if unhaiku("\n".join(poem)) is None:
+            return poem
+    lines = [(n, place, line, on_count(reading(line)))
+             for n, poem in enumerate(poems) for place, line in enumerate(poem)]
+    fives = [l for l in lines if l[3] == 5]
+    best, best_score = None, -1
+    for seven in (l for l in lines if l[3] == 7):
+        for first in fives:
+            for last in fives:
+                if first[2] == last[2]:
+                    continue
+                score = (2 * (first[0] == seven[0]) + 2 * (last[0] == seven[0])
+                         + (first[0] == last[0]) + (first[1] == 0) + (seven[1] == 1)
+                         + (last[1] == 2))
+                if score > best_score:
+                    best, best_score = [first[2], seven[2], last[2]], score
+    return best
+
+
+def carve_haiku(client: MindClient, system: str, utterance: str) -> str | None:
+    """
+    The utterance as a haiku in true five, seven and five on. The model cannot
+    count on, so it is asked for many haiku at once; each line is read aloud and
+    counted, and one that keeps the form is taken, or one assembled from the
+    lines that do. Failing that, the haiku nearest the form; None if none came.
+    """
+    asked = [{"role": "user", "content": (
+        "The god has just said this aloud to the seeker.\n\n"
+        f"<spoken>\n{utterance}\n</spoken>\n\n"
+        "Carve it now as ten different haiku of the god's, each of three lines, with a blank "
+        "line between them, some with very short lines. Nothing else."
+    )}]
+    poems: list[list[str]] = []
+    for _ in range(HAIKU_ROUNDS):
+        poems += haiku_lines(generate(client, system, asked, 900, think=False))
+        poem = assembled(poems)
+        if poem is not None and fits("\n".join(poem)):
+            return "\n".join(poem)
+    if not poems:
+        return None
+    nearest = min(poems, key=lambda p: (unhaiku("\n".join(p)) or ("", 0))[1])
+    print(f"  [no haiku kept its form; the nearest of {len(poems)}]")
+    return "\n".join(nearest) if fits("\n".join(nearest)) else None
+
+
+def unmarked(text: str, language: str) -> str:
+    # Dashes, colons and semicolons, the marks of prose, made pauses: a comma
+    # (、 in Japanese) within a line, nothing at either end of it.
+    pause = "、" if language in CHARACTER_COUNTED else ", "
+    lines = []
+    for line in text.split("\n"):
+        plain = PROSE_MARKS_RE.sub(pause, line)
+        if plain != line:
+            plain = re.sub(r"(,\s*|、)(?=[,.!?、。！？])", "", plain).strip(" ,、")
+            if not plain:
+                continue
+        lines.append(plain)
+    return "\n".join(lines)
+
+
 def inscribe(client: MindClient, utterance: str, language: str = "en") -> str:
     """
     The verse the panel bears while utterance is spoken. An English line too wide
     to stand whole becomes a stanza of its own, so it still reads as one line. If
     no verse keeps the voice and fits, the spoken words themselves are shown.
+    Neither bears a dash, a colon or a semicolon.
     """
-    if language in CHARACTER_COUNTED:
+    haiku = language == "ja"
+    if haiku:
+        budget = "three lines of five, seven and five on"
+    elif language in CHARACTER_COUNTED:
         budget = f"no more than {INSCRIPTION_CJK_CHARS} characters in all"
     else:
         budget = f"no more than {INSCRIPTION_WORDS} words in all"
-    system = INSCRIPTION_PROMPT.format(budget=budget, language=LANGUAGE_NAMES.get(language, language))
-    for _ in range(2):
-        poem = format_inscription(generate(client, system, [{"role": "user", "content": (
-            "The god has just said this aloud to the seeker:\n\n"
-            f"<spoken>\n{utterance}\n</spoken>\n\n"
-            "Set it down now, as the god's own lines."
-        )}], 300, think=False))
-        if poem and not forsakes_voice(poem) and not META_RE.search(poem):
-            if too_wide(poem):
-                poem = poem.replace("\n", "\n\n")
-            if fits(poem):
-                return poem
+    system = INSCRIPTION_PROMPT.format(
+        form=INSCRIPTION_FORMS.get(language, INSCRIPTION_FORMS["en"]).format(budget=budget),
+        language=LANGUAGE_NAMES.get(language, language),
+        punctuation=INSCRIPTION_PUNCTUATION.get(language, INSCRIPTION_PUNCTUATION["en"]),
+    )
+    asked = [{"role": "user", "content": (
+        "The god has just said this aloud to the seeker.\n\n"
+        f"<spoken>\n{utterance}\n</spoken>\n\n"
+        f"Carve it now as the god's own poem, {budget}, far fewer than were spoken."
+    )}]
+    if haiku and pykakasi is not None:
+        verse = carve_haiku(client, system, utterance)
+        if verse is not None:
+            return verse
+    history = asked
+    # Told what it did wrong, it mends it: asked again the same way, it errs again.
+    # The haiku is tried longest, for the model cannot count on, only be told them.
+    tries = 5 if haiku else 4
+    form = "a haiku" if haiku else "two to five short lines of poetry"
+    counted = "characters" if language in CHARACTER_COUNTED else "words"
+    limit = INSCRIPTION_CJK_CHARS if language in CHARACTER_COUNTED else INSCRIPTION_WORDS
+    # Every poem that may stand, and how far astray it went: if none keeps its form,
+    # the panel bears the nearest, never the spoken words set small as prose.
+    nearest: tuple[int, str] | None = None
+    for attempt in range(1, tries + 1):
+        poem = format_inscription(generate(client, system, history, 300, think=False))
+        verse = unmarked(poem, language)
+        lines = [l for l in poem.splitlines() if l.strip()]
+        faults: list[tuple[str, int]] = []      # what to tell it, and how far astray
+        if copied(poem, utterance):
+            faults.append((f"Those are the spoken words themselves, not a poem. Carve them into "
+                           f"{form}, {budget}. Keep the verdict in an image and let the rest go.", -1))
+        elif undistilled(poem, utterance, language):
+            size = measure(poem, language)
+            faults.append((f"That is {size} {counted}, more than the narrow panel holds. Carve it "
+                           f"again as {form}, {budget}, keeping only the image that carries the "
+                           "verdict.", size - limit))
+        if PROSE_MARKS_RE.search(poem):
+            # Prose's marks, and so prose's thinking: asked again, it breaks the line.
+            faults.append(("Dashes, colons and semicolons belong to prose. Carve it again as a "
+                           f"poem with none of them, breaking the line wherever one stood, {budget}.", 1))
+        if not haiku and len(lines) > 5:
+            faults.append((f"That is {len(lines)} lines, prose cut into pieces. Carve it again as "
+                           f"two to five lines of poetry, {budget}.", 3))
+        # A line too wide for the narrow panel is no fault: reflowed() turns it where
+        # it breathes. Told of it, the model only cuts more lines than five.
+        if haiku and (fault := unhaiku(verse)) is not None:
+            faults.append((f"That is not yet a haiku.\n{fault[0]}\n"
+                           f"Carve it again as a haiku, {budget}, with no punctuation.", fault[1]))
+        shown = verse if language in CHARACTER_COUNTED else reflowed(verse)
+        stands = (bool(verse) and all(a >= 0 for _, a in faults) and not forsakes_voice(verse)
+                  and not META_RE.search(verse) and fits(shown))
+        if stands:
+            astray = sum(a for _, a in faults)
+            if astray == 0:
+                return shown
+            if nearest is None or astray < nearest[0]:
+                nearest = (astray, shown)
+        if faults:
+            history = [*asked, {"role": "assistant", "content": poem},
+                       {"role": "user", "content": faults[0][0]}]
         print(f"  [the verse was unworthy: {poem[:60]!r}]")
-    return utterance
+    if nearest is not None:
+        print(f"  [no verse kept its form; the nearest, {nearest[0]} astray, is carved]")
+        return nearest[1]
+    return unmarked(utterance, language)

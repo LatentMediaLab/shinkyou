@@ -6,6 +6,7 @@ ten seconds — so it bears one utterance at a time and never anything else.
 
 from __future__ import annotations
 
+import itertools
 import os
 import re
 import sys
@@ -41,6 +42,8 @@ GOLD = YELLOW   # the panel knows no gold; yellow is the nearest it lays down fl
 
 MARGIN_X = 16
 MARGIN_Y = 24   # no less: a mark hung below the longest column needs a square's room
+# Words across stand flush left; TEXT_ALIGN=center sets them centred as before.
+ALIGN_LEFT = os.getenv("TEXT_ALIGN", "left").lower() not in ("center", "centre")
 LINE_SPACING = 1.38     # multiple of font size, between horizontal lines
 COLUMN_SPACING = 1.5    # multiple of font size, between vertical columns
 # A blank line ("\n\n") parts two stanzas by half a line, not a whole one.
@@ -59,9 +62,11 @@ class Setting:
 
 
 NORMAL = Setting(FONT_SIZES, LINE_SPACING, COLUMN_SPACING)
-# The invocation and the prayer are set close, and smaller if they must
-# be. Only screens shown with dense=True; never the Entity's words.
-DENSE = Setting(list(range(34, 17, -1)), line_spacing=1.22, column_spacing=1.2)
+# The invocation, the standby and the rehearsal: near the poems' size, a little
+# smaller, set a little closer, and smaller still only if they must be. Only
+# screens shown with dense=True; never the Entity's words.
+DENSE = Setting([40, 38, 37, 35, 34, 32, 30, 28, 26, 24, 22, 20, 18],
+                line_spacing=1.3, column_spacing=1.25)
 
 
 def setting_for(dense: bool, font_size: int | None = None) -> Setting:
@@ -152,6 +157,10 @@ def is_vertical(text: str, forced: bool | None = None) -> bool:
         return True
     if VERTICAL_MODE == "never":
         return False
+    return mostly_japanese(text)
+
+
+def mostly_japanese(text: str) -> bool:
     stripped = "".join(text.split())
     if not stripped:
         return False
@@ -237,11 +246,52 @@ BREAK = "\u200b"
 
 # How ill it is to end a line here, beside a line left a third empty (1).
 ILL_AT_SENTENCE, ILL_AT_COMMA, ILL_AT_PHRASE = 0.0, 0.3, 1.0
+ILL_IN_PHRASE = 2.5   # between two words of one phrase, when it cannot stand whole
+WHOLE_STEPS = 2       # how far down the ladder a hand may go to keep phrases whole
 ILL_WITHIN = 1.0   # a sentence begun part-way along a line
 
 
 def unmarked(text: str) -> str:
     return text.replace(BREAK, "")
+
+
+# Between a screen's words and its aside: the last paragraph, set in reverse on a
+# band of the ink's colour that runs to the panel's edges (across the foot, or
+# down the left of columns), so it is seen as what is to be done and never read
+# aloud as part of the prayer.
+ASIDE = "\u2063"
+ASIDE_PAD = 0.25   # the band's margin before the aside's words, a share of the font size
+
+# Between a screen's words and its note: a small line in the corner where the
+# reading ends (the foot, flush left; or a thin column at the left, from the
+# columns' top line), apart from the words, as the language hint on the standby.
+NOTE = "\u2064"
+NOTE_SIZE = 22
+
+
+def _noted(text: str) -> tuple[str, str]:
+    # The words, and the note after NOTE ("" if none).
+    if NOTE not in text:
+        return text, ""
+    words, note = text.split(NOTE, 1)
+    return words.rstrip(), unmarked(note).strip()
+
+
+def _apart(text: str) -> tuple[str, bool]:
+    # The text as it is laid out, the aside its last paragraph; whether it has one.
+    text = _noted(text)[0]
+    if ASIDE not in text:
+        return text, False
+    body, aside = text.split(ASIDE, 1)
+    return f"{body.rstrip()}\n\n{aside.strip()}", True
+
+
+def _aside_from(units: list[str]) -> int:
+    # Where the aside begins among the lines (or columns): after the last gap.
+    for i in range(len(units) - 1, -1, -1):
+        if not units[i].strip():
+            return i + 1
+    return len(units)
 
 
 def _ill(phrase: str) -> float:
@@ -253,9 +303,25 @@ def _ill(phrase: str) -> float:
     return ILL_AT_PHRASE
 
 
-def _pieces(line: str) -> list[tuple[str, float]]:
-    # (what must stay whole, how ill it is to end a line after it).
-    return [(phrase, _ill(phrase)) for phrase in line.split(BREAK)]
+def _pieces(line: str, fine: bool = False) -> list[tuple[str, float]]:
+    # (what must stay whole, how ill it is to end a line after it). fine: each
+    # latin word, for phrases too wide for a line in a large hand; a phrase's own
+    # end, or a comma within it, is still where a line had best end.
+    if not fine:
+        return [(phrase, _ill(phrase)) for phrase in line.split(BREAK)]
+    out: list[tuple[str, float]] = []
+    for phrase in line.split(BREAK):
+        lead = phrase[: len(phrase) - len(phrase.lstrip())]
+        if lead and out:
+            out[-1] = (out[-1][0] + lead, out[-1][1])
+        words = re.findall(r"\S+\s*", phrase)
+        if not words:
+            continue
+        for word in words[:-1]:
+            ill = _ill(word)
+            out.append((word, ill if ill < ILL_AT_PHRASE else ILL_IN_PHRASE))
+        out.append((words[-1], _ill(phrase)))
+    return out
 
 
 def _set_phrases(
@@ -295,7 +361,9 @@ def _set_phrases(
     return lines[::-1]
 
 
-def wrap_phrases(text: str, room: Callable[[str], float], most: int) -> list[str] | None:
+def wrap_phrases(
+    text: str, room: Callable[[str], float], most: int, fine: bool = False
+) -> list[str] | None:
     # Marked text in at most that many lines (or columns), the gaps between stanzas
     # kept as empty ones. None if it cannot stand whole.
     paragraphs = text.split("\n")
@@ -303,7 +371,7 @@ def wrap_phrases(text: str, room: Callable[[str], float], most: int) -> list[str
 
     def fewest(p: str) -> int | None:
         for n in range(1, most + 1):
-            if _set_phrases(_pieces(p), room, n) is not None:
+            if _set_phrases(_pieces(p, fine), room, n) is not None:
                 return n
         return None
 
@@ -314,7 +382,7 @@ def wrap_phrases(text: str, room: Callable[[str], float], most: int) -> list[str
     need[need.index(max(need))] += most - sum(need)
     out: list[str] = []
     for p in paragraphs:
-        out += _set_phrases(_pieces(p), room, need.pop(0)) if p.strip() else [""]
+        out += _set_phrases(_pieces(p, fine), room, need.pop(0)) if p.strip() else [""]
     return out
 
 
@@ -358,13 +426,27 @@ def layout(
     avail_h = EPD_HEIGHT - 2 * MARGIN_Y
 
     if BREAK in text:
-        for size in setting.sizes:
-            f = font(size, path)
-            gaps = text.count("\n\n") * PARAGRAPH_GAP
-            lines = wrap_phrases(text, lambda words: 1 - f.getlength(words) / avail_w,
-                                 int(avail_h / int(size * setting.line_spacing) - gaps))
+        # Each phrase whole, for what is read aloud reads best parted at its
+        # pauses, if it can be in this hand or one a little smaller (WHOLE_STEPS
+        # down the ladder); if not, parted between its words in this hand.
+        gaps = text.count("\n\n") * PARAGRAPH_GAP
+        set_at: dict[tuple[int, bool], list[str] | None] = {}
+
+        def set_in(size: int, fine: bool) -> list[str] | None:
+            if (size, fine) not in set_at:
+                f = font(size, path)
+                set_at[size, fine] = wrap_phrases(
+                    text, lambda words: 1 - f.getlength(words) / avail_w,
+                    int(avail_h / int(size * setting.line_spacing) - gaps), fine)
+            return set_at[size, fine]
+
+        ladder = setting.sizes
+        for i, size in enumerate(ladder):
+            lines = set_in(size, False)
+            if lines is None and not any(set_in(s, False) for s in ladder[i + 1:i + 1 + WHOLE_STEPS]):
+                lines = set_in(size, True)
             if lines is not None:
-                return lines, f
+                return lines, font(size, path)
         text = unmarked(text)
 
     for unbroken in unbroken_passes(text):
@@ -391,30 +473,34 @@ def layout(
 
 def vertical_tokens(text: str, f: ImageFont.FreeTypeFont) -> list[tuple[str, int]]:
     # (piece, cells): a Japanese character fills one square; a latin word is
-    # laid on its side, whole, across as many squares as it needs.
+    # laid on its side, whole, across as many squares as it needs, with room for
+    # the space after it, so latin words in a row, drawn as one run (column_runs),
+    # never overrun their squares.
     cell = int(f.size)
+    space = f.getlength(" ")
     out: list[tuple[str, int]] = []
     buf = ""
 
-    def flush() -> None:
+    def flush(trail: bool) -> None:
         nonlocal buf
         if buf:
-            out.append((buf, max(1, -(-int(f.getlength(buf)) // cell))))
+            room = f.getlength(buf) + (space if trail else 0)
+            out.append((buf, max(1, -(-int(room) // cell))))
             buf = ""
 
     for ch in text:
         if ch == "\n":
-            flush()
+            flush(False)
             out.append(("\n", 0))
         elif ch.isspace():
-            flush()
+            flush(True)
             out.append((" ", 0))
         elif CJK_RE.match(ch):
-            flush()
+            flush(False)
             out.append((ch, 1))
         else:
             buf += ch
-    flush()
+    flush(False)
     return out
 
 
@@ -557,11 +643,53 @@ def column_cells(column: str, f: ImageFont.FreeTypeFont) -> list[tuple[str, int]
     return [(tok, cells) for tok, cells in vertical_tokens(column, f) if cells]
 
 
+def column_runs(column: str, f: ImageFont.FreeTypeFont) -> list[tuple[str, int]]:
+    """
+    A column's pieces as they are drawn: latin words in a row, and the spaces
+    between them, laid on their side as one run across all their squares, so they
+    stand as far apart as words in a line do. Drawn a word to its own squares,
+    they stood only as far apart as the squares happened to round: on the Pi's
+    Pillow (11.1), which measures a little narrower, "to English" ran together.
+    """
+    runs: list[list] = []   # [piece, cells, latin]
+    for tok, cells in vertical_tokens(column, f):
+        if tok == " ":
+            if runs and runs[-1][2]:
+                runs[-1][0] += " "
+            continue
+        if not cells:
+            continue
+        latin = len(tok) > 1 or not CJK_RE.match(tok)
+        if latin and runs and runs[-1][2] and runs[-1][0].endswith(" "):
+            runs[-1][0] += tok
+            runs[-1][1] += cells
+        else:
+            runs.append([tok, cells, latin])
+    return [(piece.rstrip() if latin else piece, cells) for piece, cells, latin in runs]
+
+
+# Of the last square, what a closing mark set in its upper corner leaves empty.
+HUNG_MARK = 0.6
+
+
+def _seen_cells(column: str, f: ImageFont.FreeTypeFont) -> float:
+    # How many squares down the eye sees a column go: a 。 or 、 at its foot, set
+    # in the corner of its square, fills little of it, and counted whole it left
+    # the column standing high.
+    cells = column_cells(column, f)
+    seen = float(sum(c for _, c in cells))
+    if cells and cells[-1][0] in VERTICAL_TOP_RIGHT:
+        seen -= HUNG_MARK
+    return seen
+
+
 def render_vertical(
     text: str,
     color: tuple[int, int, int],
     background: tuple[int, int, int] = BACKGROUND,
     setting: Setting = NORMAL,
+    aside: bool = False,
+    note: str = "",
 ) -> Image.Image:
     image = Image.new("RGB", (EPD_WIDTH, EPD_HEIGHT), background)
     columns, f = layout_vertical(text, setting)
@@ -572,23 +700,52 @@ def render_vertical(
     cell = int(f.size)
     col_w = int(f.size * setting.column_spacing)
 
-    # The columns stand centred together, running right to left, all from one top line.
+    # The columns stand centred together, running right to left, all from one top
+    # line, centred from top to foot as far as the eye sees them go.
     block_w = extent(columns, col_w)
     right_edge = (EPD_WIDTH + block_w) / 2
-    longest = max(sum(c for _, c in column_cells(col, f)) for col in columns)
+    longest = max(_seen_cells(col, f) for col in columns)
     top = (EPD_HEIGHT - longest * cell) / 2
+    start = _aside_from(columns) if aside else len(columns)
+    pad = int(cell * ASIDE_PAD)
 
+    # Where each column stands, so the aside's band is laid before any of it is drawn.
+    placed: list[tuple[float, str]] = []
     x = right_edge
     for column in columns:
         if not column.strip():
             x -= col_w * PARAGRAPH_GAP
+            placed.append((x, ""))
             continue
-        center_x = x - col_w / 2
+        placed.append((x - col_w / 2, column))
         x -= col_w
+    if start < len(columns):
+        # The band: from the panel's left edge to just past the aside, top to foot.
+        inner = max(center_x for center_x, column in placed[start:] if column) + cell / 2 + pad
+        draw.rectangle((0, 0, inner, EPD_HEIGHT), fill=color)
+    for index, (center_x, column) in enumerate(placed):
+        if not column:
+            continue
+        ink = background if index >= start else color
         y = top
-        for token, cells in column_cells(column, f):
-            draw_vertical_glyph(image, draw, token, f, center_x, y, cell, cells, color)
+        for token, cells in column_runs(column, f):
+            draw_vertical_glyph(image, draw, token, f, center_x, y, cell, cells, ink)
             y += cells * cell
+    if note:
+        # A thin column at the far left, its first letter on the columns' own top
+        # line: a latin run is centred in its squares, so it is drawn up by the room
+        # that centring would leave before it.
+        small = font(NOTE_SIZE)
+        runs = column_runs(note, small)
+        first = next((c for _, c in placed if c), "")[:1]
+        # Level with the ink of the first column's first character, not its square.
+        y = top + (f.getbbox(first, anchor="ma")[1] if CJK_RE.match(first) else 0)
+        if runs and (len(runs[0][0]) > 1 or not CJK_RE.match(runs[0][0])):
+            y -= (runs[0][1] * NOTE_SIZE - small.getlength(runs[0][0]) - 4) / 2
+        for token, cells in runs:
+            draw_vertical_glyph(image, draw, token, small, MARGIN_X + NOTE_SIZE / 2, y,
+                                NOTE_SIZE, cells, color)
+            y += cells * NOTE_SIZE
     return image
 
 
@@ -620,6 +777,35 @@ def too_wide(text: str) -> list[str]:
     ]
 
 
+def parted(line: str) -> list[str]:
+    """
+    A line of verse too wide to stand whole, parted into the fewest lines that do
+    at UNBROKEN_MIN_SIZE: as even in width as they can be, and parted after a
+    comma or a stop where one falls, so no word is left hanging alone.
+    """
+    f = font(UNBROKEN_MIN_SIZE, LATIN_FONT_PATH)
+    width = EPD_WIDTH - 2 * MARGIN_X
+    words = line.split()
+    if f.getlength(line) <= width or len(words) < 2:
+        return [line]
+    # What a part ending at a comma or a stop is worth, in width: flush left, the
+    # breath counts for more than the evenness of the lines.
+    pause = f.getlength("abcdefghij")
+    for count in range(2, len(words) + 1):
+        best, best_cost = None, None
+        for cuts in itertools.combinations(range(1, len(words)), count - 1):
+            parts = [" ".join(words[a:b]) for a, b in zip((0, *cuts), (*cuts, len(words)))]
+            widths = [f.getlength(p) for p in parts]
+            if max(widths) > width:
+                continue
+            cost = max(widths) - min(widths) - pause * sum(p[-1] in ",.!?" for p in parts[:-1])
+            if best_cost is None or cost < best_cost:
+                best, best_cost = parts, cost
+        if best is not None:
+            return best
+    return words
+
+
 def fits(text: str) -> bool:
     # Whether all of the words stand on one screen, at any size, with nothing cut.
     if is_vertical(text):
@@ -639,26 +825,62 @@ def render_text(
     vertical: bool | None = None,
     font_size: int | None = None,
 ) -> Image.Image:
-    # The words alone, centred, and nothing else: no header, no rule, no footer.
+    # The words alone, and nothing else: no header, no rule, no footer. Set across,
+    # they stand flush to the left margin as a poem is printed, the block centred
+    # from top to bottom; Japanese is set in columns, and centred there. An aside
+    # (after ASIDE) is set last, in reverse on a band; a note (after NOTE), small
+    # in the corner.
     setting = setting_for(dense, font_size)
     if not text.strip():
         return Image.new("RGB", (EPD_WIDTH, EPD_HEIGHT), background)
+    note = _noted(text)[1]
+    text, aside = _apart(text)
     use_vertical = is_vertical(text, vertical)
     if use_vertical:
-        return render_vertical(text, color, background, setting)
+        return render_vertical(text, color, background, setting, aside, note)
 
     image = Image.new("RGB", (EPD_WIDTH, EPD_HEIGHT), background)
     lines, f = layout(text, LATIN_FONT_PATH, setting)
     draw = ImageDraw.Draw(image)
     line_h = int(f.size * setting.line_spacing)
-    y = (EPD_HEIGHT - extent(lines, line_h)) // 2
-
+    start = _aside_from(lines) if aside else len(lines)
+    placed: list[tuple[float, float, str]] = []
+    y = 0.0
     for line in lines:
         if not line.strip():
             y += line_h * PARAGRAPH_GAP
+            placed.append((0, y, ""))
             continue
-        draw.text(((EPD_WIDTH - f.getlength(line)) / 2, y), line, font=f, fill=color)
+        x = MARGIN_X if ALIGN_LEFT else (EPD_WIDTH - f.getlength(line)) / 2
+        placed.append((x, y, line))
         y += line_h
+
+    note_lines: list[str] = []
+    if note:
+        # Small, at the foot, flush left, its last line on the bottom margin.
+        small = font(NOTE_SIZE, LATIN_FONT_PATH)
+        note_lines = wrap(note, small, EPD_WIDTH - 2 * MARGIN_X)
+        note_h = int(NOTE_SIZE * LINE_SPACING)
+        note_y = EPD_HEIGHT - MARGIN_Y - small.getbbox("Ag")[3] - note_h * (len(note_lines) - 1)
+    # Centred from top to foot by the ink itself, not by the lines' boxes; above a
+    # note, in the room between the top and the note, as a page above its footnote.
+    inked = [draw.textbbox((x, y), line, font=f) for x, y, line in placed if line]
+    ink_top, ink_bottom = min(b[1] for b in inked), max(b[3] for b in inked)
+    room = draw.textbbox((MARGIN_X, note_y), note_lines[0], font=small)[1] if note_lines else EPD_HEIGHT
+    shift = (room - (ink_bottom - ink_top)) / 2 - ink_top
+    placed = [(x, y + shift, line) for x, y, line in placed]
+
+    if start < len(lines):
+        # The band: from just above the aside to the foot, edge to edge.
+        tops = [draw.textbbox((x, y), line, font=f)[1] for x, y, line in placed[start:] if line]
+        draw.rectangle((0, min(tops) - int(f.size * ASIDE_PAD), EPD_WIDTH, EPD_HEIGHT),
+                       fill=color)
+    for index, (x, y, line) in enumerate(placed):
+        if line:
+            draw.text((x, y), line, font=f, fill=background if index >= start else color)
+    for line in note_lines:
+        draw.text((MARGIN_X, note_y), line, font=small, fill=color)
+        note_y += note_h
     return image
 
 
@@ -790,6 +1012,7 @@ class Display:
         font_size: int | None = None,
     ) -> None:
         image.save("screen.png")
+        text, _ = _apart(text)
         setting = setting_for(dense, font_size)
         use_vertical = is_vertical(text, vertical)
         if use_vertical:

@@ -48,7 +48,17 @@ class QwenChatClient:
             headers={"Authorization": f"Bearer {self.api_key}"},
             json=payload,
         )
-        response.raise_for_status()
+        if response.is_error:
+            # The server's detail says why (Ollama's own reason, if it gave one).
+            try:
+                detail = response.json().get("detail") or response.text
+            except ValueError:
+                detail = response.text
+            raise httpx.HTTPStatusError(
+                f"Local Qwen {response.status_code}: {str(detail)[:300]}",
+                request=response.request,
+                response=response,
+            )
         text = response.json().get("text")
         if not isinstance(text, str):
             raise RuntimeError("Local Qwen returned no text")

@@ -5,10 +5,12 @@ from __future__ import annotations
 import base64
 import io
 import os
+import queue
 import tempfile
 import threading
 import uuid
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -40,6 +42,19 @@ PLAYBACK_RATE = 24000
 LANGUAGES = {"en": "English", "ja": "Japanese"}
 REHEARSAL_SPEAKERS = {"en": "Ryan", "ja": "Ono_Anna"}
 WARMUP_TEXT = {"en": "Yes.", "ja": "はい。"}
+# Qwen3-TTS makes 12.5 speech codes a second, and its checkpoint allows 8192 of
+# them: eleven minutes. Text that sends it looping (an echo's repetitions) held
+# the one speech thread that long, and the Entity's next words waited behind it.
+SPEECH_CODES_PER_SECOND = 12.5
+
+
+def speech_code_cap(text: str, language: str) -> int:
+    # Three times as long as the words take to say, and a little more.
+    if language == "ja":
+        said_secs = 0.2 * len("".join(text.split()))
+    else:
+        said_secs = 0.45 * len(text.split())
+    return int((5.0 + 3.0 * said_secs) * SPEECH_CODES_PER_SECOND)
 
 app = FastAPI()
 
@@ -92,6 +107,14 @@ class LocalModels:
         self.tts = None
         self.rehearsal = None
         self.asr = None
+        # MLX streams belong to the thread that made them: a speech generator
+        # advanced chunk by chunk on whichever worker thread is free fails with
+        # "There is no Stream(gpu, n) in current thread". So all speech work,
+        # loading and warming included, runs on this one thread.
+        self.tts_thread = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tts")
+
+    def _on_tts_thread(self, fn, *args):
+        return self.tts_thread.submit(fn, *args).result()
 
     def _load_tts(self):
         if self.tts is None:
@@ -174,6 +197,9 @@ class LocalModels:
             path_to_delete.unlink(missing_ok=True)
 
     def prepare_speech(self, voice_id: str, language: str) -> SpeechLease | None:
+        return self._on_tts_thread(self._prepare_speech, voice_id, language)
+
+    def _prepare_speech(self, voice_id: str, language: str) -> SpeechLease | None:
         if language not in LANGUAGES:
             raise ValueError(f"Unsupported language: {language}")
         with self.inference_lock:
@@ -189,6 +215,9 @@ class LocalModels:
             return lease
 
     def prewarm_models(self, language: str) -> None:
+        self._on_tts_thread(self._prewarm_models, language)
+
+    def _prewarm_models(self, language: str) -> None:
         if language not in LANGUAGES:
             raise ValueError(f"Unsupported language: {language}")
         with self.inference_lock:
@@ -204,7 +233,12 @@ class LocalModels:
             self._load_tts()
 
     def prewarm_voice(self, voice_id: str, language: str) -> None:
-        lease = self.prepare_speech(voice_id, language)
+        self._on_tts_thread(self._prewarm_voice, voice_id, language)
+
+    def _prewarm_voice(self, voice_id: str, language: str) -> None:
+        # Already on the speech thread: the private _prepare_speech, never the
+        # public one, which would wait on this very thread.
+        lease = self._prepare_speech(voice_id, language)
         if lease is None:
             raise ValueError("A cloned voice id is required")
         try:
@@ -251,6 +285,42 @@ class LocalModels:
         language: str,
         lease: SpeechLease | None = None,
     ) -> Iterator[bytes]:
+        # The speech, made whole on the speech thread and handed out here as it
+        # comes, on whatever thread the response is drawn from. If the listener
+        # leaves, the making stops at the next chunk.
+        chunks: queue.Queue = queue.Queue()
+        stop = threading.Event()
+        end = object()
+
+        def produce() -> None:
+            generated = self._generate_speech(voice_id, text, language, lease)
+            try:
+                for chunk in generated:
+                    if stop.is_set():
+                        break
+                    chunks.put(chunk)
+            except BaseException as exc:
+                chunks.put(exc)
+            finally:
+                generated.close()   # its lock and lease let go here, on this thread
+                chunks.put(end)
+
+        self.tts_thread.submit(produce)
+        try:
+            while (item := chunks.get()) is not end:
+                if isinstance(item, BaseException):
+                    raise item
+                yield item
+        finally:
+            stop.set()
+
+    def _generate_speech(
+        self,
+        voice_id: str,
+        text: str,
+        language: str,
+        lease: SpeechLease | None = None,
+    ) -> Iterator[bytes]:
         if language not in LANGUAGES:
             raise ValueError(f"Unsupported language: {language}")
         try:
@@ -262,6 +332,7 @@ class LocalModels:
                         speaker=REHEARSAL_SPEAKERS[language],
                         language=LANGUAGES[language],
                         stream=True,
+                        max_tokens=speech_code_cap(text, language),
                     )
                 else:
                     if lease is None or lease.voice_id != voice_id:
@@ -285,6 +356,7 @@ class LocalModels:
                             lang_code=LANGUAGES[language],
                             stream=True,
                             streaming_interval=0.5,
+                            max_tokens=speech_code_cap(text, language),
                         )
                 for result in generated:
                     yield self._pcm_chunk(result.audio, result.sample_rate)
@@ -377,9 +449,14 @@ def llm_health(model: str) -> dict:
     return {"ok": True, "model": model}
 
 
-@app.post("/chat")
-def chat(request: ChatRequest) -> dict:
-    thinking = request.think if request.think is not None else request.max_tokens > 100
+# Ollama's num_predict holds the thinking and the answer together. The cut-in
+# answer thinks 250 to 500 tokens; with 256 to spare, 3 in 8 were cut short (the
+# answer empty, or broken off mid-sentence); with 512, none in 8.
+THINK_ROOM = 512
+
+
+def _ask_qwen(request: ChatRequest, thinking: bool) -> dict:
+    # Ollama's whole reply; a 502 with Ollama's own reason if it fails.
     try:
         response = httpx.post(
             f"{LOCAL_LLM_URL}/api/chat",
@@ -392,20 +469,43 @@ def chat(request: ChatRequest) -> dict:
                 "stream": False,
                 "think": "low" if thinking else False,
                 "options": {
-                    "num_predict": request.max_tokens + (256 if thinking else 32),
+                    "num_predict": request.max_tokens + (THINK_ROOM if thinking else 32),
                 },
             },
             timeout=httpx.Timeout(180.0, connect=5.0),
         )
-        response.raise_for_status()
     except httpx.HTTPError as exc:
         raise HTTPException(
             status_code=502, detail=f"Local Qwen request failed: {exc}"
         ) from exc
-    message = response.json().get("message")
+    if response.is_error:
+        # Ollama says why in its body (e.g. "prediction aborted, token repeat limit reached").
+        try:
+            reason = response.json().get("error") or response.text
+        except ValueError:
+            reason = response.text
+        raise HTTPException(
+            status_code=502,
+            detail=f"Local Qwen request failed ({response.status_code}): {reason[:300]}",
+        )
+    reply = response.json()
+    message = reply.get("message")
     if not isinstance(message, dict) or not isinstance(message.get("content"), str):
         raise HTTPException(status_code=502, detail="Local Qwen returned no message content")
-    return {"text": message["content"]}
+    return reply
+
+
+@app.post("/chat")
+def chat(request: ChatRequest) -> dict:
+    thinking = request.think if request.think is not None else request.max_tokens > 100
+    reply = _ask_qwen(request, thinking)
+    if thinking and reply.get("done_reason") == "length":
+        # The thinking ran on into the answer's room and cut it short: asked again
+        # without it, the answer is whole, and quick.
+        print("  [the thought ran long and cut the answer short: asked again without it]")
+        reply = _ask_qwen(request, False)
+    return {"text": reply["message"]["content"],
+            "truncated": reply.get("done_reason") == "length"}
 
 
 @app.post("/voices")

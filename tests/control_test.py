@@ -27,7 +27,7 @@ class StandbyActionTests(unittest.TestCase):
 
     def test_long_press_hint_uses_the_target_language(self) -> None:
         self.assertIn("Long press to switch to English.", entity.STANDBY["ja"])
-        self.assertIn("長押しで日本語に切り替える。", entity.STANDBY["en"])
+        self.assertIn("長押しで日本語に切り替える。", display.unmarked(entity.STANDBY["en"]))
 
     def test_standby_orientation_is_forced_by_language(self) -> None:
         self.assertTrue(display.is_vertical(entity.STANDBY["ja"], True))

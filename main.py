@@ -14,6 +14,7 @@ import signal
 import sys
 import threading
 import time
+import uuid
 from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 
@@ -65,7 +66,7 @@ from control import (
     read_key,
     standby_action,
 )
-from display import BACKGROUND, BLACK, GOLD, RED, TEXT_COLOR, WHITE, Display
+from display import ASIDE, BACKGROUND, BLACK, BREAK, GOLD, RED, TEXT_COLOR, WHITE, Display
 import entity
 from entity import (
     CHARACTER_COUNTED,
@@ -92,13 +93,20 @@ FOREKNOW_AT = {False: (7, 14), True: (16, 30)}   # words, or characters (CHARACT
 ARRIVAL_SECS = 60.0
 IDLE_TIMEOUT_RANGE = (120.0, 300.0)
 
-# (ink, ground) for each screen. The prayer is black, for it is set small and
-# must be clear; the greeting vermilion, the red of shrine gates and seals; the
-# farewell gold on black. The Entity's answers are black on white, as clear as the
-# panel allows.
+# Each utterance's echo is made first and held, then the Entity's voice is drawn,
+# and the two sound together, the echo a breath ahead. An echo not made within
+# ECHO_WAIT_SECS is never heard, and the Entity speaks alone. The echo is let
+# loose once the voice's first breath is in hand, or after VOICE_READY_SECS, and
+# the voice follows it by ECHO_LEAD_SECS.
+ECHO_WAIT_SECS = float(os.getenv("ECHO_WAIT_SECS", "30"))
+VOICE_READY_SECS = 30.0
+ECHO_LEAD_SECS = float(os.getenv("ECHO_LEAD_SECS", "1.0"))
+
+# (ink, ground) for each screen. The prayer is black, for it must be clear; the
+# greeting vermilion, the red of shrine gates and seals; the farewell gold on
+# black. The Entity's answers are black on white, as clear as the panel allows.
 Style = tuple[tuple[int, int, int], tuple[int, int, int]]
 PRAYER_STYLE = (TEXT_COLOR, BACKGROUND)
-PRAYER_FONT_SIZE = 20
 TRANSITION_STYLE = (WHITE, BLACK)       # the dark before the Entity arrives
 LISTENING_STYLE = (TEXT_COLOR, WHITE)   # blank while the seeker speaks
 GREETING_STYLE = (RED, BACKGROUND)
@@ -116,6 +124,55 @@ DEFAULT_LANGUAGE = (
 
 def words_heard(text: str, language: str) -> int:
     return len(text.replace(" ", "")) if language in CHARACTER_COUNTED else len(text.split())
+
+
+def stopped(stops: tuple[threading.Event, ...]) -> bool:
+    return any(stop.is_set() for stop in stops)
+
+
+def wait_for(event: threading.Event, stops: tuple[threading.Event, ...], secs: float) -> bool:
+    # Until event, any of stops, or secs pass. Whether event came.
+    deadline = time.monotonic() + secs
+    while not event.wait(0.05):
+        if stopped(stops) or time.monotonic() > deadline:
+            return False
+    return True
+
+
+def prepare_echo(text: str, hold: str, made: threading.Event) -> None:
+    # The echo, made on the Mac and held there; then (made) the Entity's voice
+    # may be drawn.
+    began = time.monotonic()
+    try:
+        secs = echo.prepare(text, hold, ECHO_WAIT_SECS)
+        if secs:
+            print(f"  [the echo is made in {time.monotonic() - began:.1f}s ({secs:.1f}s); "
+                  "it waits for the voice]")
+        else:
+            print(f"  [no echo came in {time.monotonic() - began:.1f}s; the Entity speaks alone]")
+    finally:
+        made.set()
+
+
+def held_until(
+    event: threading.Event,
+    speech: Iterator[bytes],
+    stops: tuple[threading.Event, ...],
+    voiced: threading.Event | None = None,
+) -> Iterator[bytes]:
+    # speech, not asked for until event: the echo's voice is made before the
+    # Entity's. voiced is set once its first breath is in hand, or it has failed.
+    try:
+        while not event.wait(0.05):
+            if stopped(stops):
+                return
+        for pcm in speech:
+            if voiced is not None:
+                voiced.set()
+            yield pcm
+    finally:
+        if voiced is not None:
+            voiced.set()
 
 
 def borrowed_voice(
@@ -226,25 +283,37 @@ def utter(
     inscribe_verse: bool = True,
 ) -> None:
     """
-    The Entity speaks text, aloud and in verse, as one set. The voice is drawn
-    at once, while the verse is written, so it is ready and waiting; but nothing
-    sounds until the verse has begun to appear on the panel. bed sounds beneath
-    the voice from then (the greeting's bell), the voice entering
-    voice_offset_secs later. The echo is told at once, and follows a few seconds
-    behind.
+    The Entity speaks text, aloud and in verse, as one set. Its echo is made
+    first, on the Mac, and held there; only then is the Entity's voice drawn
+    (one voice is made at a time), while the verse is written. Nothing sounds
+    until the verse has begun to appear on the panel and the voice's first
+    breath is in hand: then the echo is let loose, and the voice a breath
+    behind it. The echo loops beneath the talk until the next answer. bed
+    sounds beneath the voice from then (the greeting's bell), the voice
+    entering voice_offset_secs later.
     """
-    if voice_id is not None and echo_enabled:
-        echo.utter(text)
+    made = threading.Event()     # the echo is made and held, or there is none
+    voiced = threading.Event()   # the voice's first breath is in hand, or it failed
+    hold = None
+    if voice_id is not None and echo_enabled and echo.HOST:
+        hold = uuid.uuid4().hex[:8]
+        threading.Thread(target=prepare_echo, args=(text, hold, made), daemon=True).start()
+    else:
+        made.set()
+    speech = borrowed_voice(speaker, voice_id, text, language)
+    if speech is None:
+        voiced.set()
     shown = threading.Event()
     sounding = threading.Thread(
         target=play_stream,
-        args=(borrowed_voice(speaker, voice_id, text, language), *stops),
+        args=(None if speech is None else held_until(made, speech, stops, voiced), *stops),
         kwargs={
             "bed": bed,
             "voice_offset_secs": voice_offset_secs,
             "reverb": reverb,
             "voice_gain": voice_gain,
             "gate": shown,
+            "gate_timeout_secs": ECHO_WAIT_SECS + VOICE_READY_SECS + 60.0,
         },
         daemon=True,
     )
@@ -264,6 +333,13 @@ def utter(
         panel = Panel(display, verse, style, after=after, quick=style == ANSWER_STYLE)
         panel.started.wait()
     finally:
+        # The echo and the voice together, the echo let loose first: the Mac has
+        # it before the voice may sound, so it is never behind; then the voice,
+        # ECHO_LEAD_SECS after, its first breath held in the meantime.
+        wait_for(made, stops, ECHO_WAIT_SECS + 10.0)
+        wait_for(voiced, stops, VOICE_READY_SECS)
+        if hold is not None and not stopped(stops) and echo.release(hold):
+            wait_for(threading.Event(), stops, ECHO_LEAD_SECS)
         shown.set()
     sounding.join()
     panel.join()
@@ -273,10 +349,11 @@ class Ritual:
     """
     One ritual, in the configured tongue:
 
-      pray      the invocation on the panel, received until a double press
+      rehearse  single presses start and stop practice speech; a double press goes to pray
+      pray      the invocation, drawn anew, on the panel, received until a double press
       arrive    the prayer heard; voice borrowing starts in the background
-      rehearse  single presses start and stop practice speech; a double press begins alone
-      greet     after the rehearsal, a bell and the Entity's first words
+      draw near the Entity's first words on the panel while it comes
+      greet     a bell and the Entity's first spoken words
       converse  single-press speech turns; the Entity may speak after a long pause
       depart    the last words, three bells, and the voice given back
 
@@ -317,12 +394,13 @@ class Ritual:
         self.invitation: Panel | None = None
         self.transition: Panel | None = None
         self.wordless: Panel | None = None   # the latest blank screen of the dialogue
+        self.warming = False
 
     def hold(self) -> None:
         try:
+            self.rehearse()
             if self.pray() and self.arrive():
-                self.rehearse()
-                self.begin_alone()
+                self.draw_near()
                 self.greet()
                 self.converse()
                 self.depart()
@@ -344,7 +422,9 @@ class Ritual:
               *stops, echo_enabled=not rehearsal, inscribe_verse=not rehearsal, **kwargs)
 
     def start_model_warmup(self) -> None:
-        if isinstance(self.speaker, LocalAIClient):
+        # Once a ritual, as early as it can be: the rehearsal's voice is the first heard.
+        if isinstance(self.speaker, LocalAIClient) and not self.warming:
+            self.warming = True
             self.model_pool.submit(self.prewarm_models)
 
     def prewarm_models(self) -> None:
@@ -399,7 +479,9 @@ class Ritual:
             self.prayer_audio = DEBUG_WAV
             return True
 
-        pages = entity.PRAYER_PAGES[self.language]
+        prayer = entity.invocation(self.language)
+        print(f"\n  [The invocation: {prayer.replace(BREAK, '')}]")
+        pages = (prayer,)
 
         def display_page(index: int) -> str:
             if self.language == "ja":
@@ -409,15 +491,23 @@ class Ritual:
                 )
             else:
                 instruction = (
-                    "Single press for next page" if index < len(pages) - 1
-                    else "Double press to end the prayer"
+                    f"Single press {BREAK}for next page" if index < len(pages) - 1
+                    else f"Double press {BREAK}to end the prayer"
                 )
-            return f"{pages[index]}\n\n{index + 1}/{len(pages)} - {instruction}"
+            # Set apart in reverse, white on black, so no seeker reads it aloud
+            # as the prayer's last line.
+            if len(pages) == 1:
+                return f"{pages[index]}{ASIDE}{instruction}"
+            return f"{pages[index]}{ASIDE}{index + 1}/{len(pages)} - {instruction}"
 
-        # Nothing is heard until the first page of the invocation stands whole.
+        # Nothing is heard until the first page of the invocation stands whole. The
+        # rehearsal is over: a press while it is drawn is no practice speech, and the
+        # tap or page it gives is cleared once it stands.
+        self.session.stage = PRAYER
         invitation = Panel(self.display, display_page(0), PRAYER_STYLE,
-                           dense=True, still=True, font_size=PRAYER_FONT_SIZE)
+                           after=self.wordless, dense=True, still=True)
         self.invitation = invitation
+        self.wordless = None
         print("\n  [The invocation appears...]")
         while invitation.thread.is_alive():
             invitation.thread.join(0.1)
@@ -466,7 +556,6 @@ class Ritual:
                                 after=current,
                                 dense=True,
                                 still=True,
-                                font_size=PRAYER_FONT_SIZE,
                             )
                             self.invitation = current
                             break
@@ -578,25 +667,28 @@ class Ritual:
         print("\nSingle press to speak; single press to stop. Double press to end.\n")
 
     def rehearse(self) -> None:
+        # First of all, before the prayer: the button learned with a neutral voice.
         self.session.stage = REHEARSAL
+        self.start_model_warmup()
         print("\nPractice with the neutral voice: single press to speak; single press to stop.")
-        print("Double press when ready to begin the dialogue alone.\n")
+        print("Double press when ready to pray.\n")
         Panel(self.display, entity.REHEARSAL[self.language], GREETING_STYLE,
-              after=self.wordless or self.transition, dense=True, still=True).join()
+              dense=True, still=True).join()
         self.converse(rehearsal=True)
-
-    def begin_alone(self) -> None:
         abide(self.session)
         self.session.begin.clear()
+        print("\n  [The rehearsal is over. The attendant leaves; the invocation appears.]\n")
+
+    def draw_near(self) -> None:
+        # The prayer heard, the Entity's first words stand while it comes.
+        abide(self.session)
         self.session.stage = ARRIVAL
         self.start_voice_warmup()
-        print("\n  [The rehearsal is over. The attendant leaves; the Entity will arrive.]\n")
         self.transition = Panel(
-            self.display, entity.AFTER_REHEARSAL[self.language], TRANSITION_STYLE,
-            after=self.wordless or self.invitation, still=True,
+            self.display, entity.AFTER_PRAYER[self.language], TRANSITION_STYLE,
+            after=self.invitation, still=True,
         )
         self.transition.join()
-        self.wordless = None
         print("Single press to speak; single press to stop. Double press to end.\n")
 
     def await_hour(self) -> None:
@@ -801,7 +893,7 @@ def keep_watch(session: Session, ritual: threading.Thread) -> None:
                 # halfway through a minute of reading
                 session.tap.set()
             elif session.stage == REHEARSAL:
-                print("\n  [The seeker is ready to begin the dialogue alone.]\n")
+                print("\n  [The seeker is ready to pray.]\n")
                 session.begin.set()
             elif session.stage == DIALOGUE:
                 print("\n  [The seeker takes leave — the Entity will bid farewell.]\n")
@@ -847,7 +939,7 @@ def keep_watch(session: Session, ritual: threading.Thread) -> None:
 def await_start(display: Display, language: str) -> str:
     print(
         "\nThe installation is at rest...\n"
-        "  e / double tap: begin the invocation\n"
+        "  e / double tap: begin the ritual (the rehearsal first)\n"
         "  i / long press: switch Japanese / English\n"
         "\nPiSugar button mappings:\n"
         "  single tap -> o: next invocation page; speak/stop during rehearsal or dialogue\n"
@@ -867,7 +959,7 @@ def await_start(display: Display, language: str) -> str:
         while True:
             action, language = standby_action(read_key(), language)
             if action == "start":
-                    print("\n  [The invocation begins.]\n")
+                    print("\n  [The ritual begins: the rehearsal first.]\n")
                     return language
             if action == "toggle_language":
                     print(f"\n  [The language is now {language}.]\n")

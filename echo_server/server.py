@@ -5,6 +5,13 @@ from the moment it wakes, the cave sounds on every speaker.
 
   POST /start  {"voice_id": ..., "language": "ja"}   a ritual begins
   POST /utter  {"text": ...}                         the Entity has spoken
+               {"text": ..., "hold": name, "by": 30}  the Entity will speak: the echo
+                                                     is made and held, answered once
+                                                     made, {"secs": its length}, or
+                                                     {"secs": null} if none came by then
+  POST /release {"hold": name}                       the Entity's voice begins: the last
+                                                     echo falls away and the held one
+                                                     loops until the next
   POST /fade   {"secs": 20}                          the farewell bells: fall silent
   POST /end    {}                                    the ritual is over
   GET  /health
@@ -34,6 +41,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx
+import numpy as np
 from dotenv import load_dotenv
 
 # One .env for the Pi and the Mac, at the root of the project.
@@ -135,6 +143,8 @@ class Session:
         self.language = language
         self.player = player
         self.closed = threading.Event()
+        # The echo made and waiting for the Entity's voice: (its name, its sound)
+        self.held: tuple[str, np.ndarray] | None = None
         player.reset()
 
     def close(self) -> None:
@@ -164,33 +174,73 @@ class Echo:
             self.session = Session(voice_id, language, self.player)
         echoes.note(f"a ritual begins: {language} · speakers {echoes.ECHO_OUTPUTS}")
 
-    def utter(self, text: str) -> None:
+    def utter(self, text: str, hold: str | None = None, by: float | None = None) -> float | None:
+        """
+        The echo of what the Entity has said. On a thread of its own, sounding
+        at once among the others; or, given a name to hold it by, made here and
+        kept unheard until release(hold), as the Entity's voice begins, its
+        length in seconds returned once it is made. An echo not made within by
+        seconds is never heard (None), for by then the Entity speaks.
+        """
         session = self.session
         if session is None or session.closed.is_set():
-            return
+            return None
+        deadline = None if by is None else time.monotonic() + by
 
-        def make() -> None:
-            # On a thread of its own: one echo may still be forming when the next comes.
+        def make() -> float | None:
             try:
-                fragments = echoes.shatter(self.mind, text, session.language)
-                echoes.note(f"echo shaped: {fragments[:60]!r}")
+                try:
+                    fragments = echoes.shatter(self.mind, text, session.language)
+                    echoes.note(f"echo shaped: {fragments[:60]!r}")
+                except Exception as e:
+                    # The model could not shatter it: the echo still answers, plainer.
+                    fragments = echoes.shatter_by_hand(text, session.language)
+                    echoes.note(
+                        f"echo shaped by hand ({type(e).__name__}: {str(e)[:120]}): {fragments[:60]!r}"
+                    )
                 if session.closed.is_set():
-                    return
+                    return None
                 audio = echoes.distort(
                     echoes.speak(
                         self.speaker, session.voice_id, fragments, session.language
                     )
                 )
                 # A ritual that ended while this was shaped does not hear it
-                if not session.closed.is_set():
-                    session.player.feed(audio)
-                else:
+                if session.closed.is_set():
                     echoes.note("echo shaped after the ritual ended — unheard")
+                    return None
+                if deadline is not None and time.monotonic() > deadline:
+                    echoes.note(f"echo shaped too late ({by:.0f} s) — the Entity speaks; unheard")
+                    return None
+                if hold is None:
+                    return session.player.feed(audio)
+                session.held = (hold, audio)
+                secs = len(audio) / echoes.SAMPLE_RATE
+                echoes.note(f"echo held for the Entity's voice — {secs:.1f}s")
+                return secs
             except Exception as e:
                 body = getattr(e, "body", None)
                 echoes.note(f"echo failed: {type(e).__name__}: {body or e}")
+                return None
 
+        if hold is not None:
+            return make()
         threading.Thread(target=make, daemon=True).start()
+        return None
+
+    def release(self, hold: str) -> float | None:
+        # The Entity's voice begins: the echoes of the answers before fall away, and
+        # the echo held by this name, if it was made, sounds, looping until the
+        # next. Its length in seconds, or None if none was held.
+        session = self.session
+        if session is None or session.closed.is_set():
+            return None
+        held, session.held = session.held, None
+        if held is None or held[0] != hold:
+            session.player.fade_echoes()
+            echoes.note("no echo held for this answer: the last falls silent")
+            return None
+        return session.player.feed(held[1], replace=True)
 
     def fade(self, secs: float) -> None:
         session = self.session
@@ -230,7 +280,17 @@ def handler(echo: Echo) -> type[BaseHTTPRequestHandler]:
                 if self.path == "/start":
                     echo.start(body["voice_id"], body.get("language", "en"))
                 elif self.path == "/utter":
-                    echo.utter(body["text"])
+                    by = body.get("by")
+                    secs = echo.utter(
+                        body["text"],
+                        hold=body.get("hold"),
+                        by=None if by is None else float(by),
+                    )
+                    self.reply(200, {"ok": True, "secs": secs})
+                    return
+                elif self.path == "/release":
+                    self.reply(200, {"ok": True, "secs": echo.release(body["hold"])})
+                    return
                 elif self.path == "/fade":
                     echo.fade(float(body.get("secs", 20.0)))
                 elif self.path == "/end":
