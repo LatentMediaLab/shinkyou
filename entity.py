@@ -12,18 +12,11 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
-import anthropic
-
 from display import BREAK, BUDGET_CJK_CHARS, BUDGET_WORDS, NOTE, fits, parted, too_wide
 from model_clients import QwenChatClient
 
-ENTITY_BACKEND = os.getenv("ENTITY_BACKEND", "local").lower()
-MODEL = (
-    os.getenv("LOCAL_LLM_MODEL", "qwen3:14b")
-    if ENTITY_BACKEND == "local"
-    else os.getenv("ENTITY_MODEL", "claude-haiku-5-5")
-)
-MindClient = anthropic.Anthropic | QwenChatClient
+MODEL = os.getenv("LOCAL_LLM_MODEL", "qwen3:14b")
+MindClient = QwenChatClient
 
 
 def phrased(text: str) -> str:
@@ -525,11 +518,6 @@ SAFETY_FALLBACKS = {
     ),
 }
 
-# Haiku answers without thinking: a few sentences gain nothing from it, and every
-# second counts beside the panel's twenty. Models that must think do so at the
-# lowest effort.
-NO_THINKING_MODELS = ("claude-haiku-",)
-
 LANGUAGE_NAMES = {"en": "English", "ja": "Japanese"}
 # Tongues written without spaces, measured in characters rather than words.
 CHARACTER_COUNTED = {"ja"}
@@ -634,34 +622,15 @@ PROSE_MARKS_RE = re.compile(r"\s*(?:[—–―‒:;：；]|--+|(?<=\s)-(?=\s))\s
 def make_client(base_url: str | None = None) -> MindClient:
     # base_url: where the local models are, if not LOCAL_AI_URL (the Pi's view of
     # the Mac). The Mac's own echo reaches them on its loopback instead.
-    if ENTITY_BACKEND == "local":
-        return QwenChatClient(base_url=base_url)
-    if ENTITY_BACKEND != "anthropic":
-        raise RuntimeError("ENTITY_BACKEND must be 'local' or 'anthropic'")
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        raise RuntimeError("ANTHROPIC_API_KEY is not set — see .env")
-    # Five tries ride out a short loss of the network.
-    return anthropic.Anthropic(max_retries=5)
+    return QwenChatClient(base_url=base_url)
 
 
 def generate(
     client: MindClient, system: str, history: list[dict], max_tokens: int, think: bool | None = None
 ) -> str:
-    # One reply from the mind beneath. A refusal comes back empty.
-    if isinstance(client, QwenChatClient):
-        return client.generate(system, history, max_tokens, think)
-    if MODEL.startswith(NO_THINKING_MODELS):
-        options = {"thinking": {"type": "disabled"}}
-    else:
-        options = {"output_config": {"effort": "low"}}
-        max_tokens += 4000
-    response = client.messages.create(
-        model=MODEL, max_tokens=max_tokens, system=system, messages=history, **options
-    )
-    if response.stop_reason == "refusal":
-        print(f"  [the mind beneath refused ({getattr(response.stop_details, 'category', None)})]")
-        return ""
-    return "".join(b.text for b in response.content if b.type == "text")
+    # One reply from the mind beneath. think: None lets the Mac decide (it thinks, at
+    # low effort, for anything longer than a one-word check); False for no thinking.
+    return client.generate(system, history, max_tokens, think)
 
 
 def forsakes_voice(text: str) -> str | None:

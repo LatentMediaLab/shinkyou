@@ -18,7 +18,7 @@ Pi: main.py ──text, speech, transcription──→ Mac: local_models.py :876
             ──the Entity's words───────────→ Mac: server.py :8765 ──→ echoes.py ──→ 4 speakers
 ```
 
-Everything runs locally by default. ElevenLabs (voice cloning and transcription) and Claude (text) are optional hosted backends.
+Everything runs locally, with no hosted APIs and no API keys. The last version that could also use Claude (text) and ElevenLabs (voice cloning and transcription) is tagged [`with-hosted-apis`](../../tree/with-hosted-apis).
 
 ## The ritual
 
@@ -37,6 +37,7 @@ Everything runs locally by default. ElevenLabs (voice cloning and transcription)
    - the attendant ends the ritual.
 
    The last words are spoken without reverb. Three bells toll as the echoes fade, and the bulbs return to red at 1%.
+
 7. **Clearing.** The voice clone and all recordings are deleted, and the installation returns to standby.
 
 A long press at any point during a ritual breaks it and returns to standby.
@@ -68,17 +69,17 @@ lib/waveshare_epd/ the panel driver
 
 ## Hardware
 
-| Device                                     | Role                                                                   |
-| ------------------------------------------ | ---------------------------------------------------------------------- |
-| Raspberry Pi                               | Runs `main.py`; SPI for the panel, I2C for the tilt sensor             |
+| Device                                     | Role                                                                    |
+| ------------------------------------------ | ----------------------------------------------------------------------- |
+| Raspberry Pi                               | Runs `main.py`; SPI for the panel, I2C for the tilt sensor              |
 | Waveshare 4inch e-Paper (E)                | 400×600, six colours, full refresh only (about 10 s at `PANEL_SPEED=7`) |
-| USB microphone                             | The prayer and the seeker's questions                                  |
-| Speaker                                    | The practice voice, the Entity's voice and the bells                   |
-| PiSugar battery with button                | Single, double and long taps                                           |
-| SparkFun Qwiic Micro LIS3DH via Qwiic SHIM | Tilt ending (I2C address 0x19, or 0x18 with the ADR jumper cut)        |
-| Apple Silicon Mac and four speakers        | Local models, echo and cave sound (developed on an M2 Max, 32 GB)      |
-| Tapo L535E bulbs (optional)                | Red at rest; fade at arrival and farewell                              |
-| Tapo smart plug (optional)                 | Fans                                                                   |
+| USB microphone                             | The prayer and the seeker's questions                                   |
+| Speaker                                    | The practice voice, the Entity's voice and the bells                    |
+| PiSugar battery with button                | Single, double and long taps                                            |
+| SparkFun Qwiic Micro LIS3DH via Qwiic SHIM | Tilt ending (I2C address 0x19, or 0x18 with the ADR jumper cut)         |
+| Apple Silicon Mac and four speakers        | Local models, echo and cave sound (developed on an M2 Max, 32 GB)       |
+| Tapo L535E bulbs (optional)                | Red at rest; fade at arrival and farewell                               |
+| Tapo smart plug (optional)                 | Fans                                                                    |
 
 ## Setup
 
@@ -132,11 +133,11 @@ At startup it checks that the Mac's service answers and that the Ollama model is
 
 ### Controls
 
-| Key       | PiSugar    | At standby      | During a ritual                                                                       |
-| --------- | ---------- | --------------- | ------------------------------------------------------------------------------------- |
-| `e`       | double tap | Start           | End rehearsal, end the prayer, make the Entity arrive sooner, or say farewell         |
-| `o`       | single tap | –               | Start or stop speaking (rehearsal and dialogue)                                        |
-| `i` / `p` | long press | Switch language | Break the ritual and return to standby                                                 |
+| Key       | PiSugar    | At standby      | During a ritual                                                                           |
+| --------- | ---------- | --------------- | ----------------------------------------------------------------------------------------- |
+| `e`       | double tap | Start           | End rehearsal, end the prayer, make the Entity arrive sooner, or say farewell             |
+| `o`       | single tap | –               | Start or stop speaking (rehearsal and dialogue)                                           |
+| `i` / `p` | long press | Switch language | Break the ritual and return to standby                                                    |
 | `q`       | –          | –               | Attendant ends it: a farewell in the dialogue, or a single bell before the Entity arrives |
 
 In the PiSugar web UI (port 8421), set the custom shell for each tap to `/path/to/checkout/pisugar_button.sh single`, `double` or `long`. The PiSugar reports taps, not press and release, so hold-to-speak is not possible.
@@ -149,26 +150,25 @@ Set `MONITOR_PORT` and `MONITOR_KEY`, open `http://<pi>:<port>/?key=<key>` on a 
 
 These are the most common settings. All the rest are in [.env.example](.env.example).
 
-| Setting                                  | Default        | Effect                                                                                        |
-| ---------------------------------------- | -------------- | --------------------------------------------------------------------------------------------- |
-| `ENTITY_BACKEND`                         | `local`        | `anthropic` uses Claude (`ENTITY_MODEL`)                                                      |
-| `AUDIO_BACKEND`                          | `local`        | `elevenlabs` for cloning and transcription; `VOICE_BACKEND` and `ASR_BACKEND` override each   |
-| `LOCAL_TTS_MODEL`                        | Qwen3-TTS Base | `mlx-community/chatterbox-4bit` is an alternative, but it does not stream                     |
-| `LANGUAGE_OVERRIDE`                      | `ja`           | The language at startup                                                                       |
-| `PANEL_SPEED`, `PANEL_SPEED_STILL`       | `7`            | Refresh speed (7 ≈ 10 s a screen; lower is slower with deeper ink). `_STILL` is for the screens before the Entity arrives |
-| `PANEL_QUICK`                            | off            | For example `350`: answers appear in about 1 s, in black and yellow, by cutting the repaint short. After three in a row, the next is a full repaint |
-| `VERTICAL`                               | `auto`         | Japanese in columns; `always` or `never` to force it                                          |
-| `ROTATE`                                 | `180`          | Panel orientation                                                                             |
-| `SPEECH_INPUT`, `MAIN_OUTPUT`            | system default | Audio devices on the Pi, listed by `python -c "import sounddevice as sd; print(sd.query_devices())"` |
-| `ECHO_OUTPUTS`                           | Mac's own L/R  | The echo speakers, as `device:channel:channels`, comma separated                              |
-| `TPLINK_LIGHT`, `TPLINK_FAN`             | unset          | Tapo device addresses; when unset, the lights and fans are left alone                         |
-| `TILT_MIN_SECS`, `TILT_ANGLE`, `TILT_HOLD_SECS` | 180, 9, 3 | Seconds of dialogue before a tilt can end it, degrees away from the held position, and seconds it must stay tipped. `TILT_OFF=1` disables it |
-| `HOPE_CHANCE`                            | `0.7`          | Chance per seeker that the Entity meets a hopeless situation with hope rather than acceptance |
-| `LEAN_READER`                            | `unclear`      | How the seeker's lean is used (see below); `full` or `off`                                    |
+| Setting                                         | Default        | Effect                                                                                                                                              |
+| ----------------------------------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LOCAL_LLM_MODEL`                               | `qwen3:14b`    | The Entity's Ollama model                                                                                                                           |
+| `LOCAL_TTS_MODEL`                               | Qwen3-TTS Base | `mlx-community/chatterbox-4bit` is an alternative, but it does not stream                                                                           |
+| `LANGUAGE_OVERRIDE`                             | `ja`           | The language at startup                                                                                                                             |
+| `PANEL_SPEED`, `PANEL_SPEED_STILL`              | `7`            | Refresh speed (7 ≈ 10 s a screen; lower is slower with deeper ink). `_STILL` is for the screens before the Entity arrives                           |
+| `PANEL_QUICK`                                   | off            | For example `350`: answers appear in about 1 s, in black and yellow, by cutting the repaint short. After three in a row, the next is a full repaint |
+| `VERTICAL`                                      | `auto`         | Japanese in columns; `always` or `never` to force it                                                                                                |
+| `ROTATE`                                        | `180`          | Panel orientation                                                                                                                                   |
+| `SPEECH_INPUT`, `MAIN_OUTPUT`                   | system default | Audio devices on the Pi, listed by `python -c "import sounddevice as sd; print(sd.query_devices())"`                                                |
+| `ECHO_OUTPUTS`                                  | Mac's own L/R  | The echo speakers, as `device:channel:channels`, comma separated                                                                                    |
+| `TPLINK_LIGHT`, `TPLINK_FAN`                    | unset          | Tapo device addresses; when unset, the lights and fans are left alone                                                                               |
+| `TILT_MIN_SECS`, `TILT_ANGLE`, `TILT_HOLD_SECS` | 180, 9, 3      | Seconds of dialogue before a tilt can end it, degrees away from the held position, and seconds it must stay tipped. `TILT_OFF=1` disables it        |
+| `HOPE_CHANCE`                                   | `0.7`          | Chance per seeker that the Entity meets a hopeless situation with hope rather than acceptance                                                       |
+| `LEAN_READER`                                   | `unclear`      | How the seeker's lean is used (see below); `full` or `off`                                                                                          |
 
 ## The Entity
 
-Everything is in [entity.py](entity.py). The default model is `qwen3:14b` with thinking on (low effort); set `ENTITY_BACKEND=anthropic` for Claude.
+Everything is in [entity.py](entity.py). The model is `qwen3:14b` through Ollama, with thinking on (low effort).
 
 The system prompt (`SYSTEM_PROMPT`, `MIRROR`) makes it affirm the seeker's thoughts and feelings in an oracular voice. Each answer opens by saying plainly what it affirms or advises. For each seeker it draws two example answers (`MANNER_SHOWN`) and an outlook, hope or acceptance (`OUTLOOKS`). Answers are 2–3 sentences, sized to the question and to one screen.
 
@@ -180,15 +180,15 @@ For each answer:
 - **Keeping its word.** Once the Entity has advised a course, each later answer is compared with the earlier ones (`KEEPS_WORD_CHECK`, `repeats_itself`). An answer that takes the advice back, or repeats earlier sentences word for word, is sent back once to be mended.
 - **Verse.** `inscribe` turns the answer into verse for the panel: a 5-7-5 haiku in Japanese (syllables counted with `pykakasi`), or two to six short lines in English. Verse never uses dashes or colons. If no verse fits, a short epigraph is used instead, and failing that, the seal: "So it is spoken." or かく告げたり.
 
-The echo server makes each echo from the same text backend: it picks out haunting phrases from the answer and weaves them out of order.
+The echo server makes each echo with the same model: it picks out haunting phrases from the answer and weaves them out of order.
 
 ## Panel and sound
 
 **Panel** ([display.py](display.py)): the panel can only redraw the whole screen, so each utterance gets one screen. Text is fitted, never paged: it is drawn at the largest size that fits, and cut back to the last whole sentence if even the smallest overflows. Japanese is set in vertical columns, with Japanese punctuation rules for vertical text and Latin words turned sideways. The invocation breaks only at the `/` marks in `entity.py`.
 
-**Voice** ([audio.py](audio.py)): the cloned voice plays through a reverse reverb as it streams in (0.5-second chunks on the local backend), so it swells into each word. The voice and bells get 3× gain with soft limiting. The farewell is dry.
+**Voice** ([audio.py](audio.py)): the cloned voice plays through a reverse reverb as it streams in, in 0.5-second chunks, so it swells into each word. The voice and bells get 3× gain with soft limiting. The farewell is dry.
 
-**Echo** ([echo_server/echoes.py](echo_server/echoes.py)): each echo is spoken in the same clone, made unsteady and slow, and lasts 18–30 words (30–48 characters in Japanese). It then gets these effects:
+**Echo** ([echo_server/echoes.py](echo_server/echoes.py)): each echo is spoken in the same clone and lasts 18–30 words (30–48 characters in Japanese). It then gets these effects:
 
 - pitch shifted −2 semitones;
 - reverb (50 ms, decay 0.38, 5 echoes);
@@ -224,7 +224,7 @@ Away from the Pi, `Display` writes `screen.png` instead of drawing to the panel.
 
 ## Data
 
-When a ritual ends, and again at the next start after a crash, the voice clone is deleted, along with the prayer and question recordings. The monitor streams live audio and stores nothing. With the local backends, audio and text never leave the Pi and the Mac. With ElevenLabs or Claude selected, recordings and transcripts are sent to those services and kept under their own retention policies.
+When a ritual ends, and again at the next start after a crash, the voice clone is deleted, along with the prayer and question recordings. The monitor streams live audio and stores nothing. Audio and text never leave the Pi and the Mac.
 
 ## Credits and AI disclosure
 
@@ -236,4 +236,4 @@ Font: FOT-ShinGyoRei StdN R (FOT-清御隷書体 StdN R), © 2020 [Fontworks Inc
 
 E-paper driver provided by Waveshare ([e-Paper](https://github.com/waveshareteam/e-Paper/tree/master/E-paper_Separate_Program/4inch_e-Paper_E/RaspberryPi_JetsonNano/python/lib/waveshare_epd)). `lib/waveshare_epd/` is their code under the permission notice at the head of each file. `epd4in0e.py` and `epdconfig.py` are modified for speed: the panel's frame clock is settable, SPI runs at 10 MHz, and the fixed delays are cut. The clock settings come from psiegl's [findings](https://github.com/waveshareteam/e-Paper/pull/387).
 
-The code and documentation were written with Anthropic's [Claude](https://claude.ai/). Local Qwen3 models are the default; Claude and ElevenLabs are optional hosted alternatives.
+The code and documentation were written with Anthropic's [Claude](https://claude.ai/). The installation itself runs on local Qwen3 models: Qwen3 14B for text, Qwen3-TTS for speech and Qwen3-ASR for transcription.

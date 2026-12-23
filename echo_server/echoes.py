@@ -1,6 +1,6 @@
 """
 The Entity's echo: each utterance shattered into fragments, spoken again in the
-borrowed voice (unsteady, slow), lowered, reverberated, swelling out of itself,
+borrowed voice, lowered, reverberated, swelling out of itself,
 and cast to one of the speakers around the room. Each new echo dims those still
 sounding. Beneath them always, between rituals too, the cave.
 """
@@ -18,29 +18,14 @@ import subprocess
 import threading
 import time
 
-import anthropic
 import numpy as np
 import sounddevice as sd
-from elevenlabs import VoiceSettings
-from elevenlabs.client import ElevenLabs
 from scipy.signal import resample as sp_resample
 
 from local_ai import LocalAIClient
 from model_clients import QwenChatClient
 
 SAMPLE_RATE = 24000
-OUTPUT_FORMAT = f"pcm_{SAMPLE_RATE}"
-TTS_MODEL = "eleven_flash_v2_5"
-ECHO_MODEL = os.getenv("ECHO_MODEL", "claude-haiku-5-5")
-
-# The borrowed voice made unsteady and slow, as an echo is.
-ECHO_VOICE_SETTINGS = VoiceSettings(
-    stability=0.25,
-    similarity_boost=0.9,
-    style=0.7,
-    speed=0.7,
-    use_speaker_boost=True,
-)
 
 # Tongues written without spaces, measured in characters.
 CHARACTER_COUNTED = {"ja"}
@@ -498,9 +483,7 @@ PHRASE_WORDS = (1, 6)
 PHRASE_CHARS = (2, 14)
 
 
-def haunting_phrases(
-    client: anthropic.Anthropic | QwenChatClient, utterance: str, language: str
-) -> list[str]:
+def haunting_phrases(client: QwenChatClient, utterance: str, language: str) -> list[str]:
     # The phrases of the utterance that would haunt the one who heard it, and a
     # few of them twisted, as the model picks them. It is never asked to repeat
     # them: asked, it falls into one word over and over, three by three, or until
@@ -520,17 +503,7 @@ def haunting_phrases(
         "in the text. Then add three or four of them twisted as an intrusive thought twists "
         "them: turned into a question, or a command, or with one word changed."
     )
-    if isinstance(client, QwenChatClient):
-        text = client.generate(system, [{"role": "user", "content": prompt}], 250, think=False)
-    else:
-        response = client.messages.create(
-            model=ECHO_MODEL,
-            max_tokens=250,
-            thinking={"type": "disabled"},
-            system=system,
-            messages=[{"role": "user", "content": prompt}],
-        )
-        text = " ".join(b.text for b in response.content if b.type == "text")
+    text = client.generate(system, [{"role": "user", "content": prompt}], 250, think=False)
     least, most = PHRASE_CHARS if japanese else PHRASE_WORDS
     phrases: list[str] = []
     for line in MARKDOWN_RE.sub("", TAG_RE.sub("", text)).splitlines():
@@ -587,9 +560,7 @@ def weave(phrases: list[str], language: str, rng: random.Random | None = None) -
     return " ".join(out)
 
 
-def shatter(
-    client: anthropic.Anthropic | QwenChatClient, utterance: str, language: str
-) -> str:
+def shatter(client: QwenChatClient, utterance: str, language: str) -> str:
     # The utterance as an intrusive thought: its haunting phrases, woven.
     return weave(haunting_phrases(client, utterance, language), language)
 
@@ -606,19 +577,6 @@ def shatter_by_hand(utterance: str, language: str) -> str:
     return weave(pieces, language) if pieces else utterance
 
 
-def speak(
-    client: ElevenLabs | LocalAIClient,
-    voice_id: str,
-    text: str,
-    language: str,
-) -> bytes:
+def speak(client: LocalAIClient, voice_id: str, text: str, language: str) -> bytes:
     # The fragments in the borrowed voice, whole, for they are distorted as one.
-    if isinstance(client, LocalAIClient):
-        return b"".join(client.speak(voice_id, text, language))
-    return b"".join(client.text_to_speech.convert(
-        voice_id=voice_id,
-        text=text,
-        model_id=TTS_MODEL,
-        output_format=OUTPUT_FORMAT,
-        voice_settings=ECHO_VOICE_SETTINGS,
-    ))
+    return b"".join(client.speak(voice_id, text, language))

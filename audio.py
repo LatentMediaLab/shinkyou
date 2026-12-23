@@ -71,14 +71,6 @@ def resample(audio: np.ndarray, rate: int, target: int) -> np.ndarray:
     return np.asarray(sp_resample(audio, int(len(audio) * target / rate)), dtype="float32")
 
 
-def compress_for_ivc(src_wav: str, dst_wav: str, target_rate: int = 22050) -> None:
-    # The prayer, made small enough to lend (ElevenLabs takes at most 11 MB).
-    data, rate = sf.read(src_wav, dtype="float32")
-    if data.ndim > 1:
-        data = data.mean(axis=1)
-    sf.write(dst_wav, resample(data, rate, target_rate), target_rate, subtype="PCM_16")
-
-
 def trim_trailing_silence(audio: np.ndarray, threshold: float = 0.01) -> np.ndarray:
     active = np.where(np.abs(audio) > threshold)[0]
     return audio if len(active) == 0 else audio[:active[-1] + 1]

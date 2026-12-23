@@ -29,8 +29,6 @@ import numpy as np
 import echo
 import entity
 import listen
-from local_ai import LocalAIClient
-from model_clients import QwenChatClient
 import monitor
 import magic
 import tilt
@@ -42,7 +40,6 @@ from audio import (
     PRAYER_SAMPLE_RATE,
     SOUND_GAIN,
     choose_bell,
-    compress_for_ivc,
     is_silent,
     play,
     play_stream,
@@ -80,7 +77,6 @@ from entity import (
 
 DEBUG_WAV = os.path.join(HERE, "debug.wav")         # if it exists, it is the prayer
 PRAYER_WAV = os.path.join(HERE, "prayer.wav")
-PRAYER_UPLOAD_WAV = os.path.join(HERE, "prayer_upload.wav")   # made small, to be lent
 QUESTION_WAV = os.path.join(HERE, "question.wav")
 
 # The Entity that already knows: only occasionally it cuts the seeker off once
@@ -358,8 +354,8 @@ class Ritual:
       converse  single-press speech turns; the Entity may speak after a long pause
       depart    the last words, three bells, and the voice given back
 
-    However it ends, clear() leaves no trace. Without ElevenLabs's voice, the
-    ritual goes on in words and bells alone if no voice backend is available.
+    However it ends, clear() leaves no trace. If the voice cannot be borrowed,
+    the ritual goes on in words and bells alone.
     """
 
     def __init__(
@@ -424,21 +420,18 @@ class Ritual:
 
     def start_model_warmup(self) -> None:
         # Once a ritual, as early as it can be: the rehearsal's voice is the first heard.
-        if isinstance(self.speaker, LocalAIClient) and not self.warming:
+        if not self.warming:
             self.warming = True
             self.model_pool.submit(self.prewarm_models)
 
     def prewarm_models(self) -> None:
         try:
-            if isinstance(self.speaker, LocalAIClient):
-                self.speaker.prewarm_models(self.language)
-                print("  [local rehearsal and clone models are pre-warmed]")
+            self.speaker.prewarm_models(self.language)
+            print("  [local rehearsal and clone models are pre-warmed]")
         except Exception as e:
             print(f"  [local models could not be pre-warmed: {type(e).__name__}: {e}]")
 
     def start_voice_warmup(self) -> None:
-        if not isinstance(self.speaker, LocalAIClient):
-            return
         self.voice_warming = self.model_pool.submit(
             self.prewarm_voice,
             self.voice_borrowing,
@@ -453,7 +446,7 @@ class Ritual:
         try:
             if borrowing is not None:
                 voice_id = borrowing.result()
-            if voice_id is not None and isinstance(self.speaker, LocalAIClient):
+            if voice_id is not None:
                 self.speaker.prewarm_voice(voice_id, self.language)
                 print("  [the cloned voice is pre-warmed]")
         except Exception as e:
@@ -575,13 +568,11 @@ class Ritual:
     # ── The arrival ───────────────────────────────────────────────────────────
 
     def arrive(self) -> bool:
-        # Hear the prayer and start borrowing its voice before rehearsal. False if
-        # no words were found in the prayer.
+        # Hear the prayer and start borrowing its voice. False if no words were
+        # found in the prayer.
         self.prayer_ended = time.monotonic()
         self.session.stage = ARRIVAL
         print("  [The prayer is heard...]")
-        if voice.VOICE_BACKEND == "elevenlabs":
-            self.voice_borrowing = self.voice_pool.submit(self.borrow_voice, "")
         self.prayer_text = (
             self.hearing.finish() if self.hearing is not None else ""
         )
@@ -593,10 +584,8 @@ class Ritual:
         if not self.prayer_text:
             print("  (no words were found in the prayer)\n")
             return False
-        if self.voice_borrowing is None:
-            self.voice_borrowing = self.voice_pool.submit(
-                self.borrow_voice, self.prayer_text
-            )
+        # The clone needs the prayer's transcript as its reference text.
+        self.voice_borrowing = self.voice_pool.submit(self.borrow_voice, self.prayer_text)
         self.manner = tone.describe(self.prayer_audio, self.prayer_text, self.language)
         print(f"  [The prayer is heard. ({self.language}) — {self.manner or 'its manner unknown'}]\n")
         return True
@@ -609,13 +598,7 @@ class Ritual:
     def borrow_voice(self, prayer_text: str) -> str | None:
         try:
             started = time.monotonic()
-            prayer_upload = self.prayer_audio
-            if voice.VOICE_BACKEND == "elevenlabs":
-                compress_for_ivc(self.prayer_audio, PRAYER_UPLOAD_WAV)
-                prayer_upload = PRAYER_UPLOAD_WAV
-            borrowed = voice.borrow_voice(
-                self.speaker, prayer_upload, prayer_text
-            )
+            borrowed = voice.borrow_voice(self.speaker, self.prayer_audio, prayer_text)
             print(f"  [borrowed in {time.monotonic() - started:.1f}s]")
             return borrowed
         except Exception as e:
@@ -860,7 +843,7 @@ class Ritual:
         echo.end()
         if self.voice_id is not None:
             voice.release_voice(self.speaker, self.voice_id)
-        for path in (PRAYER_WAV, PRAYER_UPLOAD_WAV, QUESTION_WAV):
+        for path in (PRAYER_WAV, QUESTION_WAV):
             if os.path.exists(path):
                 os.remove(path)
         magic.at_rest()
@@ -998,24 +981,12 @@ def main() -> None:
     mind = entity.make_client()
     speaker = voice.make_client()
     ear = listen.make_client()
-    local_host = next(
-        (
-            client
-            for client in (mind, speaker, ear)
-            if isinstance(client, (QwenChatClient, LocalAIClient))
-        ),
-        None,
-    )
-    if local_host is not None:
-        print("  [checking the local model host]")
-        local_host.health()
+    # The Mac's model service answers, and its Ollama holds the Entity's model.
+    print("  [checking the local model host]")
+    mind.health()
     voice.release_lingering_voices(speaker)
     magic.at_rest()
-    ear_model = (
-        os.getenv("LOCAL_ASR_MODEL", "mlx-community/Qwen3-ASR-0.6B-8bit")
-        if listen.ASR_BACKEND == "local"
-        else listen.MODEL_ID
-    )
+    ear_model = os.getenv("LOCAL_ASR_MODEL", "mlx-community/Qwen3-ASR-0.6B-8bit")
     print(f"  [the Entity: {entity.MODEL} · the ear: {ear_model}]")
 
     language = DEFAULT_LANGUAGE

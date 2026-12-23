@@ -1,11 +1,6 @@
-# Hosted alternatives for the local Qwen text and audio backends
-anthropic
+# Settings, and the Mac's local models over HTTP
 python-dotenv
 httpx
-
-# Transcription, voice clone and speech
-elevenlabs
-websockets  # Scribe realtime
 
 # Recording and playback
 numpy

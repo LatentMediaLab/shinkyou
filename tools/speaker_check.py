@@ -1,9 +1,11 @@
 """
 A sound looped on the echo's speakers, to set each one's loudness. It sounds
 through ECHO_OUTPUTS at the echo's own level, as a true echo, so what is set
-here is what a ritual will sound like. Run it on the Mac.
+here is what a ritual will sound like. Run it on the Mac, with the local model
+service up but the echo stopped, so the cave does not sound beneath it:
 
-  python tools/speaker_check.py
+  cd echo_server && python local_models.py      # in one terminal
+  python tools/speaker_check.py                 # in another, from the repo root
 
 Then type a command and press Enter:
   1 2 3 …   solo that speaker, looping
@@ -25,16 +27,19 @@ import sys
 from dotenv import load_dotenv
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "echo_server"))
+sys.path[:0] = [os.path.join(ROOT, "echo_server"), ROOT]
 load_dotenv(os.path.join(ROOT, ".env"))
 
 import numpy as np
 import sounddevice as sd
-from elevenlabs.client import ElevenLabs
 
 import echoes
+from local_ai import LocalAIClient
 
-VOICE_ID = os.getenv("TEST_VOICE_ID", "JOcmGzB8OFjY8MhjHHEf")   # JUN (Japanese), a stock voice
+LOCAL_AI_SERVER_URL = os.getenv(
+    "LOCAL_AI_SERVER_URL", f"http://127.0.0.1:{os.getenv('LOCAL_AI_PORT', '8766')}"
+)
+VOICE_ID = "rehearsal"   # the stock voice of the rehearsal (Qwen3-TTS CustomVoice)
 LINE = "汝の祈りは届いた。恐れるな。朝の光を待て。"
 CYCLE_SECS = 4.0
 CHUNK = int(echoes.SAMPLE_RATE * 0.05)
@@ -45,8 +50,8 @@ stop = threading.Event()
 
 def make_sounds() -> dict[str, np.ndarray]:
     print("  [the voice is being shaped...]")
-    eleven = ElevenLabs(api_key=os.environ["ELEVENLABS_API_KEY"])
-    voice = echoes.distort(echoes.speak(eleven, VOICE_ID, LINE))
+    client = LocalAIClient(base_url=LOCAL_AI_SERVER_URL)
+    voice = echoes.distort(echoes.speak(client, VOICE_ID, LINE, "ja"))
     voice = echoes.trim_trailing_silence(voice)
     voice = np.concatenate([voice, np.zeros(int(0.5 * echoes.SAMPLE_RATE), dtype="float32")])
     # Pink noise, as loud as the voice
