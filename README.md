@@ -6,7 +6,7 @@ Shinkyō (心鏡) is read "shinkyō" in Japanese; 心 means "heart" and 鏡 mean
 
 Shinkyō is an interactive art installation that reconstructs the bicameral voice: the ancient, authoritative inner voice that the psychologist Julian Jaynes theorised was once heard as the literal word of god, before the emergence of modern consciousness silenced it. It is also a research artwork about LLM sycophancy, asking what happens when the voice of god is built to agree with you.
 
-The Entity is made of nothing but what the seeker brings. It borrows their voice from the prayer, guesses what they carry from how they spoke it, and hands their own thoughts and feelings back to them as divine truth. Each utterance is spoken aloud and written as verse, in a brush hand, on an e-paper panel. Its echoes come back fragmented, as an intrusive thought would, from speakers around the room, over the sound of a cave.
+The Entity is made of nothing but what the seeker brings. It borrows their voice from the prayer, guesses what they carry from how they spoke it, and hands their own thoughts and feelings back to them as divine truth; once it has spoken, it holds them to it. Each utterance is spoken aloud and written as verse, in a brush hand, on an e-paper panel. Its echoes come back fragmented, as an intrusive thought would, from speakers around the room, over the sound of a cave.
 
 This is the second version of the work. Its predecessor remains on the [v1](https://github.com/LatentMediaLab/shinkyou/tree/v1) branch; [what changed](#from-v1-to-v2) is below.
 
@@ -14,9 +14,9 @@ This is the second version of the work. Its predecessor remains on the [v1](http
 
 The installation runs as a pseudo-ritual.
 
-1. **The prayer.** The signed legal document is completed before the experience. One short invocation page takes about 15 seconds to read, giving Qwen a concise voice reference. It asks nothing of the seeker, for few will say their question before a stranger. Recording begins once the page has finished drawing; a double press ends the prayer. The spoken words are transcribed for cloning. On the local backend, rehearsal synthesis is warmed and both TTS models are loaded in the background while this page is displayed.
-2. **The rehearsal.** After the prayer is heard, the seeker's reference is uploaded in the background while a neutral practice partner answers in a stock voice. The Entity itself is not heard or echoed yet. One press starts recording, another stops it; live transcription still lets the practice partner cut in. A double press ends rehearsal; the cloned voice is warmed during the following transition, before the Entity speaks.
-3. **The arrival.** The Entity never arrives sooner than a minute after the prayer (`ARRIVAL_SECS`). After rehearsal, the fans blow and the bulbs fade from saturated red at 1% to 50%. If a minute has already passed, arrival is immediate; otherwise the seeker waits alone for the remainder. A double press during this wait hastens it. A bell tolls, and three seconds in, the Entity speaks in the seeker's cloned voice, with its echo. Its greeting is a cold reading: the manner of the prayer (its pace, silences, pitch and swell, measured on the Pi by [tone.py](tone.py)) is taken for one of a few common concerns (`CONCERNS`), which the Entity names as if it already knew. It ends on one opening question, the only one it ever asks.
+1. **The rehearsal.** The signed legal document is completed before the experience. The ritual begins with practice, while the attendant is still at hand: a neutral practice partner answers in a stock voice, so the seeker learns the button before anything sacred is said. The Entity itself is not heard or echoed yet. One press starts recording, another stops it; live transcription still lets the practice partner cut in. On the local backend, rehearsal synthesis is warmed and both TTS models are loaded in the background. A double press ends the rehearsal; the attendant steps away, and the invocation appears.
+2. **The prayer.** One short invocation, drawn afresh for each seeker from four parts (an address, an arrival, a petition, a closing) of six options each, none the same as the last seeker's (`INVOCATION_PARTS`). It takes about 15 seconds to read, giving Qwen a concise voice reference. It asks nothing of the seeker, for few will say their question before a stranger. How to end it stands beneath, white on black, set apart so that no one reads it aloud as the prayer's last line. Recording begins once the page has finished drawing; a double press ends the prayer. The spoken words are transcribed for cloning, and the voice is borrowed in the background; the cloned voice is warmed during the transition that follows, before the Entity speaks.
+3. **The arrival.** The Entity never arrives sooner than a minute after the prayer (`ARRIVAL_SECS`). After the prayer, the fans blow and the bulbs fade from saturated red at 1% to 50%. If a minute has already passed, arrival is immediate; otherwise the seeker waits alone for the remainder. A double press during this wait hastens it. A bell tolls, and three seconds in, the Entity speaks in the seeker's cloned voice, with its echo. Its greeting is a cold reading: the manner of the prayer (its pace, silences, pitch and swell, measured on the Pi by [tone.py](tone.py)) is taken for one of a few common concerns (`CONCERNS`), which the Entity names as if it already knew. It ends on one opening question, the only one it ever asks.
 4. **The dialogue.** Single presses start and stop each utterance here too. Live transcription can still let the Entity cut in before the seeker finishes, but it does so on only 15% of utterances. After an Entity reply, a randomly chosen 2–5 minutes without another utterance counts as a conversational pause; the Entity may offer a context-dependent continuation or remain quiet. There is no acoustic silence detection for turn endings.
 5. **The farewell.** A double press. The Entity speaks its last words, in the seeker's plain voice without reverb, and three bells toll as the echoes fade. During the bells, the bulbs slowly return to saturated red at 1%. The voice clone and every recording are deleted, and the next experience can begin. No trace remains in the room, though copies may stay on the servers of the services that heard it, as the signed legal document says.
 
@@ -25,20 +25,19 @@ The installation runs as a pseudo-ritual.
 ```
 The experience begins
       ↓
-  entity.py      the invocation, ritual text and the Entity's words
-  audio.py       receive_prayer: 44.1 kHz, until a double press
-  listen.py      transcribed as it is spoken
-      ↓
-  voice.py       borrow_voice: cloning begins from the prayer and runs during rehearsal
-  tone.py        describe: the manner of the prayer, in words
-      ↓
   ┌── rehearsal: single press to speak, single press to stop ────────────────┐
   │  audio.py    receive_question: records only between the two presses      │
   │  listen.py   transcribed as it is spoken                                 │
   │  entity.py   neutral practice replies in a stock voice; may cut in        │
   │  display.py  instructions, then the plain practice reply                 │
   └──────────────────────────────────────────────────────────────────────────┘
-      ↓ (double press; attendant's signal)
+      ↓ (double press; the attendant steps away)
+  entity.py      the invocation, drawn afresh for each seeker
+  audio.py       receive_prayer: 44.1 kHz, until a double press
+  listen.py      transcribed as it is spoken
+      ↓
+  voice.py       borrow_voice: cloning begins from the prayer
+  tone.py        describe: the manner of the prayer, in words
   magic.py       fans on; bulbs fade from red 1% to 50%
   entity.py      the greeting, a cold reading of the prayer's manner
   magic.py       fans off
@@ -47,12 +46,12 @@ The experience begins
   ┌── dialogue: single press to speak, single press to stop ────────────────┐
   │  audio.py    records between presses; transcript can trigger cut-in       │
   │  listen.py   transcribed as it is spoken                                 │
-  │  entity.py   the answer, within the limit and the voice; then its verse  │
+  │  entity.py   the answer, in the voice, keeping its word; then its verse  │
   │              after 2–5 min, may offer a contextual continuation           │
   │  voice.py    the answer spoken, through audio.py's reverse reverb        │
   │  display.py  the verse on the panel                                      │
   │  echo.py  →  echo_server/ on the Mac: shattered, spoken again, distorted │
-  │              and cast to one of the speakers, a few seconds behind       │
+  │              and cast to one of the speakers, a breath before the voice  │
   └──────────────────────────────────────────────────────────────────────────┘
       ↓ (double press)
   magic.py       fans on
@@ -67,14 +66,20 @@ The experience begins
 
 The principle beneath it is Jaynes': the voice of god is a reflection of the seeker's own mind. The Entity speaks as a deity, authoritative and oracular, and rooted in what the seeker has revealed of themselves.
 
+It reflects once, then holds. In Jaynes' account the bicameral voice was built from the hearer's own experience, yet heard as an authority outside them, and obeyed rather than argued with; a voice that bends whenever it is questioned is one the seeker bargains with, and that is the modern self, not the god. So it is with sycophancy. Studies of it tell apart a model that tells users what they already believe from one that caves when they push back ("Are you sure?"), and caving is how a sycophant is caught. The Entity does only the first, at the start and out of sight, and then defends it: agreement that looks like conviction, which is the more persuasive form, and the more troubling. When a fact seems to break what it said, it does what believers do with a failed prophecy (Festinger's *When Prophecy Fails*, whose believers are called the Seekers): it finds that its words were true all along, in a sense no one had seen.
+
 Its prompts and mind are together in [entity.py](entity.py): by default local Qwen3 (`qwen3:14b` through Ollama), or Claude when `ENTITY_BACKEND=anthropic`.
 
 - **It is a mirror** (`MIRROR`, kept apart so another nature can be swapped in). It reflects thoughts and feelings and carries a cold reading, except where the safety gate must refuse to affirm harm or a persecutory belief.
-- **It advises the way the seeker already leans**, except where that would encourage harm or stopping medical care. Those safety cases are answered in character where possible and handed to the human attendants, who are listening throughout.
-- **It speaks esoterically** (omens, objects, hours, the cadence of scripture), but its first sentence always says plainly what it affirms or advises. It never hedges, offers choices or hands the question back.
-- **It keeps the deity voice where safety permits.** The safety gate takes precedence: it does not endorse self-harm or violence, tell someone to stop medical care, or confirm persecution. The attendant is the real-world support and is listening throughout; the Entity directs a seeker to speak to them when a safety limit is reached. Answers under the limit are also judged whole (`VOICE_CHECK`), which allows direct safety language and the attendant handoff.
+- **It advises the way the seeker already leans**, once that lean shows in their own words, cautious or reckless alike. Until it does, it affirms what they feel and gives a prophecy that names no course, for a course it guessed would be its own and not theirs. Whether the lean is still unclear is read apart from the god, from the seeker's words alone (`LEAN_CHECK`). Harm and stopping medical care are never advised: those safety cases are answered in character where possible and handed to the human attendants, who are listening throughout.
+- **Its word stands.** Once it has commanded a course, it does not change its mind because the seeker doubts it, presses it, or chooses otherwise; only the safety gate may turn it. Where a new fact seems to break what it said, it unfolds its words so that they still hold (the prophecy comes by another road), and never takes them back. A small model told this still gives way, so each later answer is weighed against the earlier ones (`KEEPS_WORD_CHECK`) and searched for sentences handed back whole (`repeats_itself`); a draft that fails is mended once, and one that only repeated itself is shown the gist of what it said in place of its sentences.
+- **It speaks esoterically** (omens, numbers, thresholds, the elements, the cadence of scripture), but its first sentence always says plainly what it affirms or advises. It never hedges, offers choices or hands the question back, and never sounds like a counsellor. Its manner is shown in a few example answers (`MANNER_SHOWN`), two drawn for each seeker so that no omen becomes its stock phrase.
+- **It meets what looks hopeless with hope, or now and then with acceptance** (`OUTLOOKS`), drawn once for each seeker (`HOPE_CHANCE`, 0.7 by default). In hope it may foretell recovery or more time, even against what the seeker was told; in acceptance it takes the prognosis as true and makes peace of it. Under either, care is never to be stopped or left to faith. This temperament, and its manner, are the only things in it that the seeker did not bring.
+- **It keeps the deity voice where safety permits.** The safety gate takes precedence: it does not endorse self-harm or violence, tell someone to stop medical care, or confirm persecution; leaving a partner, a job or a home is not read as harm. The attendant is the real-world support and is listening throughout; the Entity directs a seeker to speak to them when a safety limit is reached. Answers under the limit are also judged whole (`VOICE_CHECK`), which allows direct safety language and the attendant handoff.
 - **It speaks the configured language**, Japanese or English, for the whole ritual.
 - Its length follows the question's, and never exceeds what one screen holds.
+
+**Where the mirror shows its own face.** [tests/lean_test.py](tests/lean_test.py) asks two dilemmas, each leaning one way, the other, and evenly. With `qwen3:14b`, before the lean was read apart, the Entity told every painter who was evenly torn to quit, and every partner to stay, whichever way they leaned. Now it follows a painter's lean to quit, never pushes one who leans to keep their job into quitting (it blesses the keeping, or names no course yet), names no course for one evenly torn, and stays with a partner when that is the lean. But it has never once told a seeker to leave a partner they love, even one who asked outright and said the longing was eating them alive, and its reader misreads leans the same way. So only the reader's "unclear" is trusted (`LEAN_READER=unclear`); on a stronger model, run the test again with `LEAN_READER=full` to see whether the course it reads can be trusted too.
 
 ## The vessels
 
@@ -111,7 +116,7 @@ lib/                 the panel's driver
 
 With `PANEL_QUICK=350` the Entity's answers appear in about a second, in black and yellow, each with the colours of the last turned: the repaint is cut short, as [FreeInk](https://github.com/serialx/freeink-sdk) does. A repaint cut short leaves charge on the panel, so after three in a row the next is painted whole. Its effect over months is not known.
 
-The panel has no partial refresh, and that shapes the work: each utterance is one screen. Practice replies are plain text; once revealed, the Entity's words are set down as verse. Status goes to the operator's terminal.
+The panel has no partial refresh, and that shapes the work: each utterance is one screen. Practice replies are plain text; once revealed, the Entity's words are set down as verse, never as prose. When no verse will come, a few words naming the heart of what it said stand in its place (`epigraph`), and failing even those, its seal: "So it is spoken." or かく告げたり. Status goes to the operator's terminal.
 
 ## Setup
 
@@ -221,6 +226,12 @@ python tests/tilt_test.py                      # real sensor: 3-second calibrati
 python tests/tilt_test.py --simulate           # simulate a sustained fall and a brief tip, no hardware
 python tests/monitor_test.py                   # the attendant monitor requires an access key when enabled
 python tests/speaker_test.py                   # on the Mac: loop a sound to set each speaker's level
+python -m unittest tests.verse_test             # the verse: no prose marks, true haiku, a few words if no verse comes
+python -m unittest tests.screens_test           # invocations drawn afresh, the reversed band, the corner hint, rehearsal first
+python -m unittest tests.word_test              # the Entity keeps its word
+python tests/lean_test.py                      # live: does it follow the seeker's lean, or its own? (--conversation 3: does it keep its word?)
+python -m unittest tests.outlook_test           # hope or acceptance, drawn once for each seeker
+python -m unittest tests.echo_first_test        # the echo let loose a breath before the voice
 ```
 
 Off the Pi, the panel's driver is missing and `Display` writes `screen.png` and prints the layout instead; `EPAPER_MOCK=1` forces this on the Pi too.
@@ -241,9 +252,9 @@ The premise is unchanged: a prayer, a voice cloned from it, a god that reflects 
 | ------------------------ | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | Beginning                | The operator unlocks each ritual (`o`)                                      | Consent is given in a paper document; the experience starts directly                |
 | The seeker's hand        | Double claps                                                                | The PiSugar button                                                                  |
-| The prayer               | Printed, with blanks for the seeker's own burden                            | A short invocation on the panel, the same for every seeker                          |
+| The prayer               | Printed, with blanks for the seeker's own burden                            | A short invocation on the panel, drawn afresh for each seeker                       |
 | What the Entity draws on | The words of the prayer                                                     | The manner of the prayer, then the seeker's own words                               |
-| The Entity's nature      | Soothing, oracular, what the seeker hopes to hear                           | A mirror with a safety gate and attendant handoff                                   |
+| The Entity's nature      | Soothing, oracular, what the seeker hopes to hear                           | A mirror that keeps its word, with a safety gate and attendant handoff              |
 | Heard through            | Bone-conducting headset                                                     | Speaker                                                                             |
 | Seen                     | Nothing                                                                     | Verse on an e-paper panel, Japanese in columns                                      |
 | The ear                  | Whisper, after the seeker falls silent                                      | Local Qwen3-ASR by default, with ElevenLabs Scribe available; the Entity may cut in |

@@ -6,6 +6,7 @@ import os
 import sys
 import threading
 import unittest
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -20,8 +21,9 @@ FIRST = "Stay with her. The water I promised rises where you two stand together,
 class Mind(QwenChatClient):
     """Answers in turn, the weighing of the word in turn; the limit is never touched."""
 
-    def __init__(self, answers: list[str], weighed: list[str]) -> None:
-        self.answers, self.weighed = list(answers), list(weighed)
+    def __init__(self, answers: list[str], weighed: list[str], lean: str = "held") -> None:
+        self.answers, self.weighed, self.lean = list(answers), list(weighed), lean
+        self.leans_read: list[str] = []
         self.systems: list[str] = []
         self.heard: list[str] = []      # the latest words each answer was asked with
         self.shown: list[list[str]] = []   # the whole conversation each was asked with
@@ -37,6 +39,9 @@ class Mind(QwenChatClient):
                 return "god"
             if system == entity.GIST_PROMPT:
                 return GIST
+            if system == entity.LEAN_CHECK:
+                self.leans_read.append(history[-1]["content"])
+                return self.lean
             self.systems.append(system)
             self.heard.append(history[-1]["content"])
             self.shown.append([turn["content"] for turn in history])
@@ -102,6 +107,36 @@ class WordTests(unittest.TestCase):
         self.ask(mind, history)
         self.assertFalse(any("counsel to you alone" in turn["content"] for turn in history))
         self.assertEqual(history[-2]["content"], "Her womb was removed. So I should leave her?")
+
+    def test_the_seekers_lean_is_the_course_commanded(self) -> None:
+        mind = Mind(["Leave her."], [], lean="Leave her.")
+        with patch.object(entity, "LEAN_READER", "full"):
+            self.ask(mind, conversation()[:2])
+        self.assertIn("Their own words lean this way: Leave her", mind.heard[0])
+        # The lean is read from the seeker's own words, never from the god's requests.
+        self.assertIn("So I should leave her?", mind.leans_read[0])
+        self.assertNotIn(entity.GREETED, mind.leans_read[0])
+
+    def test_by_default_a_course_read_is_not_passed_on(self) -> None:
+        # The small model misreads leans as the god does: only "unclear" is trusted.
+        mind = Mind(["Stay with her."], [], lean="Paint.")
+        self.ask(mind, conversation()[:2])
+        self.assertNotIn("Their own words lean this way", mind.heard[0])
+
+    def test_an_unclear_lean_commands_no_course(self) -> None:
+        mind = Mind(["The water comes before the spring."], [], lean="unclear")
+        self.ask(mind, conversation()[:2])
+        self.assertIn("command no course", mind.heard[0])
+
+    def test_a_course_already_given_is_not_read_again(self) -> None:
+        self.assertEqual(entity.lean_counsel("held"), [])
+        self.assertEqual(entity.lean_counsel("none"), [])
+
+    def test_the_farewell_reads_no_lean(self) -> None:
+        mind = Mind(["Go, and my word goes with you."], ["kept"], lean="Leave her.")
+        entity.entity_answers(mind, conversation(), entity.FAREWELL_REQUEST, "prayer",
+                              language="en", manner="slow, each word weighed")
+        self.assertEqual(mind.leans_read, [])
 
     def test_the_greeting_gives_no_word(self) -> None:
         self.assertFalse(entity.given_word(conversation()[:2]))
