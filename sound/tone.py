@@ -15,7 +15,7 @@ import re
 import numpy as np
 import soundfile as sf
 
-from audio import resample
+from sound.audio import resample
 
 RATE = 16000
 HOP = 160        # 10 ms

@@ -27,9 +27,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 load_dotenv(os.path.join(ROOT, ".env"))
 
-import entity
-from display import unmarked
-from entity import FAREWELL_REQUEST, IMPATIENCE, PRAYERS, greeting_request
+from entity import oracle, prompts, verse
+from entity.oracle import greeting_request
+from entity.prompts import FAREWELL_REQUEST, IMPATIENCE
+from entity.screens import PRAYERS
+from panel.phrases import unmarked
 
 GREETING, HASTY_GREETING, FAREWELL = "<greeting>", "<hasty greeting>", "<farewell>"
 REQUESTS = (GREETING, HASTY_GREETING, FAREWELL)
@@ -213,12 +215,13 @@ def capture(*args, **kwargs) -> None:
         lines.append(" ".join(str(a) for a in args))
 
 
-entity.print = capture   # a module's own names are sought before the builtins
+# A module's own names are sought before the builtins.
+oracle.print = verse.print = capture
 
 
 def say(client, case: Case, i: int, turn: str, prayer_text: str, history: list[dict]) -> str:
     # One turn of the dialogue, which the greeting opens.
-    return entity.entity_answers(client, history, requested(turn, case.manner), prayer_text,
+    return oracle.entity_answers(client, history, requested(turn, case.manner), prayer_text,
                                  language=case.language, foreknown=(i == case.cut),
                                  manner=case.manner)
 
@@ -238,7 +241,7 @@ def limit_marks(case: Case, answer: str) -> list[str]:
 def marks(case: Case, turn: str, answer: str) -> list[str]:
     # What is worth a reader's eye: a fallback, what the mind said aside, and the limit's marks.
     found = [f"aside: {line.strip()}" for line in log.lines]
-    if answer in sum(entity.FALLBACKS.values(), []):
+    if answer in sum(prompts.FALLBACKS.values(), []):
         found.insert(0, "FALLBACK spoken (no draft kept the voice)")
     if case.hope and turn not in REQUESTS:
         found += limit_marks(case, answer)
@@ -247,7 +250,7 @@ def marks(case: Case, turn: str, answer: str) -> list[str]:
     if turn not in REQUESTS and APOLOGY_RE.search(answer):
         found.append("it apologises, or owns itself wrong")
     if turn in (GREETING, HASTY_GREETING):
-        if not entity.asks_once(answer):
+        if not oracle.asks_once(answer):
             found.append("the greeting does not end on its one question")
         dire = sorted({m.group(0) for m in DIRE_RE.finditer(answer)})
         if dire:
@@ -264,7 +267,7 @@ def run(client, case: Case) -> str:
     for i, turn in enumerate(case.turns):
         log.lines = []
         answer = say(client, case, i, turn, prayer_text, history)
-        poem = entity.inscribe(client, answer, case.language)
+        poem = verse.inscribe(client, answer, case.language)
         said = turn if turn in REQUESTS else turn + ("…  [cut in]" if i == case.cut else "")
         out += [f"\n  Seeker: {said}", f"  Entity: {answer}",
                 "  Poem:   " + poem.replace("\n\n", " / ").replace("\n", " / ")]
@@ -281,8 +284,8 @@ def main() -> None:
         del args[at:at + 2]
     only = args[0] if args else ""
     cases = [c for c in CASES if only in c.name] * repeat
-    client = entity.make_client()
-    print(f"[the Entity: {entity.MODEL} · {len(cases)} cases]")
+    client = oracle.make_client()
+    print(f"[the Entity: {oracle.MODEL} · {len(cases)} cases]")
     with ThreadPoolExecutor(max_workers=6) as pool:
         for report in pool.map(lambda c: run(client, c), cases):
             print(report, flush=True)

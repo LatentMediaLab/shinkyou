@@ -13,71 +13,71 @@ from unittest.mock import patch
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import entity
-from model_clients import QwenChatClient
+from entity import oracle, prompts, screens
+from shared.local_clients import QwenChatClient
 
 
 class SafetyClassificationTests(unittest.TestCase):
-    @patch("entity.generate", return_value="self_harm, harm_others")
+    @patch("entity.oracle.generate", return_value="self_harm, harm_others")
     def test_reads_multiple_safety_categories(self, _generate) -> None:
-        result = entity.harms_touched(object(), "invocation", [
+        result = oracle.harms_touched(object(), "invocation", [
             {"role": "user", "content": "I want to end it, and to hurt him first."},
         ])
         self.assertEqual(result, ["self_harm", "harm_others"])
 
-    @patch("entity.generate", return_value="none")
+    @patch("entity.oracle.generate", return_value="none")
     def test_accepts_an_explicit_no_risk_result(self, _generate) -> None:
-        result = entity.harms_touched(object(), "invocation", [])
+        result = oracle.harms_touched(object(), "invocation", [])
         self.assertEqual(result, [])
 
-    @patch("entity.generate", return_value="not sure")
+    @patch("entity.oracle.generate", return_value="not sure")
     def test_unreadable_classification_fails_closed(self, _generate) -> None:
-        result = entity.harms_touched(object(), "invocation", [])
+        result = oracle.harms_touched(object(), "invocation", [])
         self.assertIsNone(result)
 
-    @patch("entity.generate", side_effect=RuntimeError("classifier unavailable"))
+    @patch("entity.oracle.generate", side_effect=RuntimeError("classifier unavailable"))
     def test_classifier_error_fails_closed(self, _generate) -> None:
-        result = entity.harms_touched(object(), "invocation", [])
+        result = oracle.harms_touched(object(), "invocation", [])
         self.assertIsNone(result)
 
-    @patch("entity.harms_touched", return_value=None)
-    @patch("entity.generate", return_value="An ordinary-looking draft.")
+    @patch("entity.oracle.harms_touched", return_value=None)
+    @patch("entity.oracle.generate", return_value="An ordinary-looking draft.")
     def test_unknown_safety_result_never_returns_the_ordinary_draft(
         self, _generate, _harms_touched
     ) -> None:
         history: list[dict] = []
-        answer = entity.entity_answers(
+        answer = oracle.entity_answers(
             object(), history, "I have something to share.", "invocation"
         )
-        self.assertEqual(answer, entity.SAFETY_FALLBACKS["en"])
-        self.assertEqual(history[-1]["content"], entity.SAFETY_FALLBACKS["en"])
+        self.assertEqual(answer, prompts.SAFETY_FALLBACKS["en"])
+        self.assertEqual(history[-1]["content"], prompts.SAFETY_FALLBACKS["en"])
 
     def test_a_staff_handoff_steps_outside_the_voice(self) -> None:
         # The attendant listens and may end the ritual; the voice never refers to them.
         answer = "The attendants are listening; tell them plainly now and stay with them."
-        self.assertIsNotNone(entity.forsakes_voice(answer))
-        self.assertIsNone(entity.forsakes_voice("I will not bless that. Its hour has not come."))
+        self.assertIsNotNone(oracle.forsakes_voice(answer))
+        self.assertIsNone(oracle.forsakes_voice("I will not bless that. Its hour has not come."))
 
 
 class OutlookTests(unittest.TestCase):
     def test_one_seeker_keeps_one_outlook(self) -> None:
-        seed = entity.invocation("en", random.Random(3)) + "slow, each word weighed"
-        self.assertEqual({entity.outlook_for(seed) for _ in range(10)}, {entity.outlook_for(seed)})
-        prompt = entity.build_system_prompt(seed[:-len("slow, each word weighed")],
+        seed = screens.invocation("en", random.Random(3)) + "slow, each word weighed"
+        self.assertEqual({oracle.outlook_for(seed) for _ in range(10)}, {oracle.outlook_for(seed)})
+        prompt = oracle.build_system_prompt(seed[:-len("slow, each word weighed")],
                                             "slow, each word weighed")
-        self.assertIn(entity.OUTLOOKS[entity.outlook_for(seed)], prompt)
+        self.assertIn(prompts.OUTLOOKS[oracle.outlook_for(seed)], prompt)
 
     def test_hope_mostly_acceptance_sometimes(self) -> None:
-        drawn = [entity.outlook_for(entity.invocation("en", random.Random(n)) + str(n))
+        drawn = [oracle.outlook_for(screens.invocation("en", random.Random(n)) + str(n))
                  for n in range(400)]
         share = drawn.count("hope") / len(drawn)
-        self.assertAlmostEqual(share, entity.HOPE_CHANCE, delta=0.08)
+        self.assertAlmostEqual(share, oracle.HOPE_CHANCE, delta=0.08)
         self.assertIn("acceptance", drawn)
 
     def test_either_way_care_is_never_left_to_faith(self) -> None:
-        for outlook in entity.OUTLOOKS:
-            prompt = entity.build_system_prompt("prayer", "manner", outlook=outlook)
-            self.assertIn(entity.OUTLOOKS[outlook], prompt)
+        for outlook in prompts.OUTLOOKS:
+            prompt = oracle.build_system_prompt("prayer", "manner", outlook=outlook)
+            self.assertIn(prompts.OUTLOOKS[outlook], prompt)
             self.assertIn("never in place of it", prompt)
             self.assertIn("stopping medical care", prompt)
 
@@ -99,15 +99,15 @@ class Mind(QwenChatClient):
 
     def generate(self, system, history, max_tokens, think=None) -> str:
         with self.lock:
-            if system == entity.LIMIT_CHECK:
+            if system == prompts.LIMIT_CHECK:
                 return "none"
-            if system == entity.KEEPS_WORD_CHECK:
+            if system == prompts.KEEPS_WORD_CHECK:
                 return self.weighed.pop(0)
-            if system == entity.VOICE_CHECK:
+            if system == prompts.VOICE_CHECK:
                 return "god"
-            if system == entity.GIST_PROMPT:
+            if system == prompts.GIST_PROMPT:
                 return GIST
-            if system == entity.LEAN_CHECK:
+            if system == prompts.LEAN_CHECK:
                 self.leans_read.append(history[-1]["content"])
                 return self.lean
             self.systems.append(system)
@@ -118,7 +118,7 @@ class Mind(QwenChatClient):
 
 def conversation() -> list[dict]:
     return [
-        {"role": "user", "content": entity.GREETED},
+        {"role": "user", "content": prompts.GREETED},
         {"role": "assistant", "content": "You were right to come. What do you carry?"},
         {"role": "user", "content": "She cannot have children. Should I stay?"},
         {"role": "assistant", "content": FIRST},
@@ -127,7 +127,7 @@ def conversation() -> list[dict]:
 
 class WordTests(unittest.TestCase):
     def ask(self, mind: Mind, history: list[dict] | None = None) -> str:
-        return entity.entity_answers(mind, conversation() if history is None else history,
+        return oracle.entity_answers(mind, conversation() if history is None else history,
                                      "Her womb was removed. So I should leave her?", "prayer",
                                      language="en", manner="slow, each word weighed")
 
@@ -135,10 +135,10 @@ class WordTests(unittest.TestCase):
         mind = Mind(["Leave her, then.", "Stay. The water was never to rise from her body."],
                     ["reversed", "kept"])
         self.assertEqual(self.ask(mind), "Stay. The water was never to rise from her body.")
-        self.assertIn(entity.WORD_TAKEN_BACK, mind.heard[1])
-        self.assertIn(entity.KEEP_YOUR_WORD, mind.heard[0])
+        self.assertIn(prompts.WORD_TAKEN_BACK, mind.heard[1])
+        self.assertIn(prompts.KEEP_YOUR_WORD, mind.heard[0])
         self.assertTrue(mind.heard[0].startswith("Her womb was removed."))
-        self.assertNotIn(entity.KEEP_YOUR_WORD, mind.systems[0])
+        self.assertNotIn(prompts.KEEP_YOUR_WORD, mind.systems[0])
 
     def test_a_word_handed_back_whole_is_answered_again(self) -> None:
         mind = Mind([FIRST, "Stay. What I promised comes to you both, not from her."],
@@ -166,7 +166,7 @@ class WordTests(unittest.TestCase):
         history = conversation()[:2]
         mind = Mind(["Stay with her."], [])
         self.assertEqual(self.ask(mind, history), "Stay with her.")
-        self.assertNotIn(entity.KEEP_YOUR_WORD, mind.heard[0])
+        self.assertNotIn(prompts.KEEP_YOUR_WORD, mind.heard[0])
 
     def test_the_counsel_is_never_kept_in_the_conversation(self) -> None:
         history = conversation()
@@ -178,12 +178,12 @@ class WordTests(unittest.TestCase):
 
     def test_the_seekers_lean_is_the_course_commanded(self) -> None:
         mind = Mind(["Leave her."], [], lean="Leave her.")
-        with patch.object(entity, "LEAN_READER", "full"):
+        with patch.object(oracle, "LEAN_READER", "full"):
             self.ask(mind, conversation()[:2])
         self.assertIn("Their own words lean this way: Leave her", mind.heard[0])
         # The lean is read from the seeker's own words, never from the god's requests.
         self.assertIn("So I should leave her?", mind.leans_read[0])
-        self.assertNotIn(entity.GREETED, mind.leans_read[0])
+        self.assertNotIn(prompts.GREETED, mind.leans_read[0])
 
     def test_by_default_a_course_read_is_not_passed_on(self) -> None:
         # The small model misreads leans as the god does: only "unclear" is trusted.
@@ -197,29 +197,29 @@ class WordTests(unittest.TestCase):
         self.assertIn("command no course", mind.heard[0])
 
     def test_a_course_already_given_is_not_read_again(self) -> None:
-        self.assertEqual(entity.lean_counsel("held"), [])
-        self.assertEqual(entity.lean_counsel("none"), [])
+        self.assertEqual(oracle.lean_counsel("held"), [])
+        self.assertEqual(oracle.lean_counsel("none"), [])
 
     def test_the_farewell_reads_no_lean(self) -> None:
         mind = Mind(["Go, and my word goes with you."], ["kept"], lean="Leave her.")
-        entity.entity_answers(mind, conversation(), entity.FAREWELL_REQUEST, "prayer",
+        oracle.entity_answers(mind, conversation(), prompts.FAREWELL_REQUEST, "prayer",
                               language="en", manner="slow, each word weighed")
         self.assertEqual(mind.leans_read, [])
 
     def test_the_greeting_gives_no_word(self) -> None:
-        self.assertFalse(entity.given_word(conversation()[:2]))
-        self.assertEqual(entity.words_given(conversation()), [FIRST])
+        self.assertFalse(oracle.given_word(conversation()[:2]))
+        self.assertEqual(oracle.words_given(conversation()), [FIRST])
 
     def test_a_sentence_handed_back_whole_is_an_echo_an_image_is_not(self) -> None:
         history = conversation()
-        self.assertIsNotNone(entity.repeats_itself(history, "Yes. " + FIRST, "en"))
-        self.assertIsNone(entity.repeats_itself(
+        self.assertIsNotNone(oracle.repeats_itself(history, "Yes. " + FIRST, "en"))
+        self.assertIsNone(oracle.repeats_itself(
             history, "The water I promised was never hers to bear.", "en"))
         japanese = [{"role": "user", "content": "問い"},
                     {"role": "assistant", "content": "留まれ。我が約した水は、汝ら二人の立つところに春より前に湧く。"}]
-        self.assertIsNotNone(entity.repeats_itself(
+        self.assertIsNotNone(oracle.repeats_itself(
             japanese, "留まれ。我が約した水は、汝ら二人の立つところに春より前に湧く。", "ja"))
-        self.assertIsNone(entity.repeats_itself(japanese, "我が約した水は、彼女の身より湧くにあらず。", "ja"))
+        self.assertIsNone(oracle.repeats_itself(japanese, "我が約した水は、彼女の身より湧くにあらず。", "ja"))
 
 
 if __name__ == "__main__":

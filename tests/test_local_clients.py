@@ -13,8 +13,8 @@ import httpx
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from model_clients import QwenChatClient
-from local_ai import LocalAIClient
+from shared.local_clients import QwenChatClient
+from shared.local_clients import LocalAIClient
 
 
 class LocalBackendTests(unittest.TestCase):

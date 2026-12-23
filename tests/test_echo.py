@@ -13,8 +13,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import echo
-import main
+from sound import echo
+from ritual import utterance
 
 
 class Mac:
@@ -93,7 +93,7 @@ class OrderTests(unittest.TestCase):
             yield b"voice"
 
         made, voiced = threading.Event(), threading.Event()
-        flow = main.held_until(made, speech(), (), voiced)
+        flow = utterance.held_until(made, speech(), (), voiced)
         pulled = threading.Thread(target=lambda: list(flow))
         pulled.start()
         time.sleep(0.2)
@@ -112,27 +112,27 @@ class OrderTests(unittest.TestCase):
         made, voiced = threading.Event(), threading.Event()
         made.set()
         with self.assertRaises(RuntimeError):
-            list(main.held_until(made, speech(), (), voiced))
+            list(utterance.held_until(made, speech(), (), voiced))
         self.assertTrue(voiced.is_set())
 
     def test_once_the_echo_is_made_the_voice_may_be_drawn(self) -> None:
         echo.prepare = lambda text, hold, by: time.sleep(0.2) or 4.5
         made = threading.Event()
-        threading.Thread(target=main.prepare_echo, args=("words", "a1", made)).start()
+        threading.Thread(target=utterance.prepare_echo, args=("words", "a1", made)).start()
         self.assertFalse(made.is_set())
         self.assertTrue(made.wait(1.0))
 
     def test_without_an_echo_the_voice_waits_for_nothing(self) -> None:
         echo.prepare = lambda text, hold, by: None
         made = threading.Event()
-        main.prepare_echo("words", "a1", made)
+        utterance.prepare_echo("words", "a1", made)
         self.assertTrue(made.is_set())
 
     def test_a_broken_ritual_waits_for_nothing(self) -> None:
         broken = threading.Event()
         broken.set()
         began = time.monotonic()
-        self.assertFalse(main.wait_for(threading.Event(), (broken,), 30.0))
+        self.assertFalse(utterance.wait_for(threading.Event(), (broken,), 30.0))
         self.assertLess(time.monotonic() - began, 0.5)
 
 

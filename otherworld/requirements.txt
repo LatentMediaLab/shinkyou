@@ -1,0 +1,11 @@
+# The otherworld, on the Mac: the models and the echo (PortAudio: brew install portaudio)
+python-dotenv
+numpy
+scipy
+sounddevice
+soundfile
+httpx
+fastapi
+uvicorn
+mlx-audio
+pykakasi

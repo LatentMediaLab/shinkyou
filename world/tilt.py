@@ -27,7 +27,7 @@ import threading
 import time
 from collections.abc import Callable
 
-from control import DIALOGUE, IDLE, Session
+from world.control import DIALOGUE, IDLE, Session
 
 MIN_SECS = float(os.getenv("TILT_MIN_SECS", "180"))
 ANGLE = float(os.getenv("TILT_ANGLE", "9"))

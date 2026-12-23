@@ -13,7 +13,7 @@ import time
 import numpy as np
 import soundfile as sf
 
-from local_ai import LocalAIClient
+from shared.local_clients import LocalAIClient
 
 ListenClient = LocalAIClient
 PARTIAL_INTERVAL_SECS = 1.0

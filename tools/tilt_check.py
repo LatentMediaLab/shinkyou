@@ -19,8 +19,8 @@ from unittest.mock import patch
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import tilt
-from control import DIALOGUE, Session
+from world import tilt
+from world.control import DIALOGUE, Session
 
 
 def hardware_demo() -> None:

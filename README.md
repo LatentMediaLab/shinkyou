@@ -11,7 +11,7 @@ This is the second version. The first is on the [v1](../../tree/v1) branch.
 Two machines on one private LAN:
 
 - **Raspberry Pi** runs the ritual (`main.py`): the button, microphone, speaker, e-paper panel, tilt sensor, smart bulbs and the attendant's monitor page.
-- **Apple Silicon Mac** runs `echo_server/server.py`. It hosts the local models on port 8766: Qwen3 14B through Ollama for text, and Qwen3-TTS and Qwen3-ASR through MLX for speech. It also plays the echo and a looping cave recording on four speakers, on port 8765.
+- **Apple Silicon Mac** runs `otherworld/server.py`. It hosts the local models on port 8766: Qwen3 14B through Ollama for text, and Qwen3-TTS and Qwen3-ASR through MLX for speech. It also plays the echo and a looping cave recording on four speakers, on port 8765.
 
 ```
 Pi: main.py ──text, speech, transcription──→ Mac: local_models.py :8766 ──→ Ollama :11434
@@ -24,8 +24,8 @@ Everything runs locally, with no hosted APIs and no API keys. The last version t
 
 1. **Standby.** A double press starts a ritual. A long press switches between Japanese and English.
 2. **Rehearsal.** A neutral practice voice lets the seeker learn the button. A single press starts speaking and another stops it. Replies are plain text, with no cloned voice and no echo. The local models warm up in the background. A double press moves on to the prayer.
-3. **Prayer.** A short invocation, about 15 seconds of reading, appears on the panel. It is assembled for each seeker from `INVOCATION_PARTS` in `entity.py`. Recording at 44.1 kHz starts once the page has finished drawing, and is transcribed live. A double press ends it.
-4. **Arrival.** The voice is cloned from the prayer's recording and transcript. `tone.py` describes how the prayer was spoken (pace, pauses, pitch range and drift, loudness, breathiness), and the Entity's greeting is a cold reading based on that description (`CONCERNS`). Meanwhile the fans run and the bulbs fade from red at 1% to 50%. The Entity arrives no sooner than 60 seconds after the prayer (`ARRIVAL_SECS`), and a double press makes it come sooner. A bell tolls, and the greeting is spoken 3 seconds in.
+3. **Prayer.** A short invocation, about 15 seconds of reading, appears on the panel. It is assembled for each seeker from `INVOCATION_PARTS` in `entity/screens.py`. Recording at 44.1 kHz starts once the page has finished drawing, and is transcribed live. A double press ends it.
+4. **Arrival.** The voice is cloned from the prayer's recording and transcript. `sound/tone.py` describes how the prayer was spoken (pace, pauses, pitch range and drift, loudness, breathiness), and the Entity's greeting is a cold reading based on that description (`CONCERNS`). Meanwhile the fans run and the bulbs fade from red at 1% to 50%. The Entity arrives no sooner than 60 seconds after the prayer (`ARRIVAL_SECS`), and a double press makes it come sooner. A bell tolls, and the greeting is spoken 3 seconds in.
 5. **Dialogue.** Single presses start and stop each utterance; nothing listens for silence. On 15% of utterances the Entity cuts in, after 7–14 words (16–30 characters in Japanese). After 2–5 minutes of silence, the Entity may speak again or stay quiet. For each answer:
    - the verse is written;
    - the echo is sent to the Mac and starts 1 second before the voice;
@@ -33,7 +33,7 @@ Everything runs locally, with no hosted APIs and no API keys. The last version t
    - the verse is drawn on the panel.
 6. **Farewell.** It starts in one of three ways:
    - the seeker double-presses;
-   - the device is tipped over after 3 minutes of dialogue (`tilt.py`);
+   - the device is tipped over after 3 minutes of dialogue (`world/tilt.py`);
    - the attendant ends the ritual.
 
    The last words are spoken without reverb. Three bells toll as the echoes fade, and the bulbs return to red at 1%.
@@ -45,26 +45,47 @@ A long press at any point during a ritual breaks it and returns to standby.
 ## Files
 
 ```
-main.py            the ritual's stages and what each press means
-entity.py          prompts, answer checks, verse and the panel's fixed text
-voice.py           voice cloning, speech, and deleting the clone
-listen.py          live transcription
-audio.py           recording, playback, reverse reverb, bells
-tone.py            measures how the prayer was spoken
-display.py         panel rendering: fitting, line breaks, vertical Japanese
-control.py         session state, the keyboard and the button pipe
-tilt.py            the tilt ending (LIS3DH accelerometer)
-magic.py           Tapo plug (fans) and bulbs
-monitor.py         the attendant's web page
-echo.py            sends the Entity's words to the Mac
-local_ai.py        client for the Mac's speech and transcription models
-model_clients.py   client for the Mac's text model
-pisugar_button.sh  passes PiSugar taps to main.py
-echo_server/       on the Mac: server.py, local_models.py, echoes.py
-tests/             automated tests, for both machines
-tools/             checks run by hand: live models, the panel, the tilt sensor, the speakers
-assets/            bells, cave recording, font (the font is not in git)
-lib/waveshare_epd/ the panel driver
+main.py              the Pi's entry: startup checks, the standby, one ritual after another
+ritual/              the ritual itself
+  rite.py            its stages, from the rehearsal to the clearing
+  utterance.py       one utterance: the echo, the cloned voice and the verse together
+  watch.py           what each press and key means during a ritual
+entity/              the Entity's mind and words
+  oracle.py          drafting each answer and checking it before it is heard
+  prompts.py         every prompt and fallback, as plain text
+  verse.py           the answer as verse for the panel
+  screens.py         the fixed screens: standby, rehearsal, invocation
+panel/               the e-paper panel
+  page.py            size, colours, margins, fonts
+  phrases.py         line-break marks, the aside band and the corner note
+  across.py          horizontal text
+  columns.py         vertical Japanese
+  drawing.py         fitting text, and drawing it to an image
+  display.py         the panel (or screen.png), drawn in the background
+sound/               what is heard and spoken
+  audio.py           recording, playback, reverse reverb, bells
+  listen.py          live transcription
+  voice.py           voice cloning, speech, and deleting the clone
+  tone.py            measures how the prayer was spoken
+  echo.py            sends the Entity's words to the Mac
+world/               the physical side: the hardware in the room
+  control.py         session state, the keyboard and the button pipe
+  tilt.py            the tilt ending (LIS3DH accelerometer)
+  magic.py           Tapo plug (fans) and bulbs
+  monitor.py         the attendant's web page
+shared/              used by both the Pi and the Mac
+  local_clients.py   clients for the Mac's models (text, speech, transcription)
+  tongues.py         language names, and counting words or characters
+otherworld/          the unseen side, on the Mac
+  server.py          the echo's server; starts and watches local_models.py
+  local_models.py    the models: hearing, voice and thought
+  echoes.py          how each echo sounds, on which speaker, over the cave
+  shards.py          which words each echo says
+pisugar_button.sh    passes PiSugar taps to main.py
+tests/               automated tests, for both machines
+tools/               checks run by hand: live models, the panel, the tilt sensor, the speakers
+assets/              bells, cave recording, font (the font is not in git)
+lib/waveshare_epd/   the panel driver
 ```
 
 ## Hardware
@@ -103,7 +124,7 @@ pip install -r requirements.txt
 
 ```bash
 ollama pull qwen3:14b
-cd echo_server
+cd otherworld
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 # download the speech models now, so the first ritual does not wait for them
@@ -118,7 +139,7 @@ Ollama stays bound to localhost: the model service passes text requests through 
 **Mac:** with Ollama running, start the model service and the echo together:
 
 ```bash
-cd echo_server && python server.py
+cd otherworld && python server.py
 ```
 
 `server.py` runs `local_models.py` as a separate process, restarts it if it crashes, and stops it on exit. If a model service is already running on `LOCAL_AI_PORT`, it uses that one and leaves it alone. Use `--echo-only` to run the echo without the models.
@@ -168,7 +189,7 @@ These are the most common settings. All the rest are in [.env.example](.env.exam
 
 ## The Entity
 
-Everything is in [entity.py](entity.py). The model is `qwen3:14b` through Ollama, with thinking on (low effort).
+Everything is in [entity/](entity/): the prompts in `prompts.py`, the checks in `oracle.py`, the verse in `verse.py`. The model is `qwen3:14b` through Ollama, with thinking on (low effort).
 
 The system prompt (`SYSTEM_PROMPT`, `MIRROR`) makes it affirm the seeker's thoughts and feelings in an oracular voice. Each answer opens by saying plainly what it affirms or advises. For each seeker it draws two example answers (`MANNER_SHOWN`) and an outlook, hope or acceptance (`OUTLOOKS`). Answers are 2–3 sentences, sized to the question and to one screen.
 
@@ -180,15 +201,15 @@ For each answer:
 - **Keeping its word.** Once the Entity has advised a course, each later answer is compared with the earlier ones (`KEEPS_WORD_CHECK`, `repeats_itself`). An answer that takes the advice back, or repeats earlier sentences word for word, is sent back once to be mended.
 - **Verse.** `inscribe` turns the answer into verse for the panel: a 5-7-5 haiku in Japanese (syllables counted with `pykakasi`), or two to six short lines in English. Verse never uses dashes or colons. If no verse fits, a short epigraph is used instead, and failing that, the seal: "So it is spoken." or かく告げたり.
 
-The echo server makes each echo with the same model: it picks out haunting phrases from the answer and weaves them out of order.
+The echo server makes each echo with the same model ([otherworld/shards.py](otherworld/shards.py)): it picks out haunting phrases from the answer and weaves them out of order.
 
 ## Panel and sound
 
-**Panel** ([display.py](display.py)): the panel can only redraw the whole screen, so each utterance gets one screen. Text is fitted, never paged: it is drawn at the largest size that fits, and cut back to the last whole sentence if even the smallest overflows. Japanese is set in vertical columns, with Japanese punctuation rules for vertical text and Latin words turned sideways. The invocation breaks only at the `/` marks in `entity.py`.
+**Panel** ([panel/](panel/)): the panel can only redraw the whole screen, so each utterance gets one screen. Text is fitted, never paged: it is drawn at the largest size that fits, and cut back to the last whole sentence if even the smallest overflows. Japanese is set in vertical columns, with Japanese punctuation rules for vertical text and Latin words turned sideways. The invocation breaks only at the `/` marks in `entity/screens.py`.
 
-**Voice** ([audio.py](audio.py)): the cloned voice plays through a reverse reverb as it streams in, in 0.5-second chunks, so it swells into each word. The voice and bells get 3× gain with soft limiting. The farewell is dry.
+**Voice** ([sound/audio.py](sound/audio.py)): the cloned voice plays through a reverse reverb as it streams in, in 0.5-second chunks, so it swells into each word. The voice and bells get 3× gain with soft limiting. The farewell is dry.
 
-**Echo** ([echo_server/echoes.py](echo_server/echoes.py)): each echo is spoken in the same clone and lasts 18–30 words (30–48 characters in Japanese). It then gets these effects:
+**Echo** ([otherworld/echoes.py](otherworld/echoes.py)): each echo is spoken in the same clone and lasts 18–30 words (30–48 characters in Japanese). It then gets these effects:
 
 - pitch shifted −2 semitones;
 - reverb (50 ms, decay 0.38, 5 echoes);

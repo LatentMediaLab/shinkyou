@@ -7,18 +7,16 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from audio import trim_reference_silence
-from local_ai import LocalAIClient
+from sound.audio import trim_reference_silence
+from shared.local_clients import LocalAIClient
 
 VoiceClient = LocalAIClient
 # The stock voice (Qwen3-TTS CustomVoice) of the button rehearsal, before the Entity appears.
 REHEARSAL_VOICE_ID = "rehearsal"
 
 
-def make_client(base_url: str | None = None) -> LocalAIClient:
-    # base_url: where the local models are, if not LOCAL_AI_URL (the Pi's view of
-    # the Mac). The Mac's own echo reaches them on its loopback instead.
-    return LocalAIClient(base_url=base_url)
+def make_client() -> LocalAIClient:
+    return LocalAIClient()
 
 
 def borrow_voice(client: LocalAIClient, prayer_wav: str, prayer_text: str) -> str:

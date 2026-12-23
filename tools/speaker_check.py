@@ -4,7 +4,7 @@ through ECHO_OUTPUTS at the echo's own level, as a true echo, so what is set
 here is what a ritual will sound like. Run it on the Mac, with the local model
 service up but the echo stopped, so the cave does not sound beneath it:
 
-  cd echo_server && python local_models.py      # in one terminal
+  cd otherworld && python local_models.py      # in one terminal
   python tools/speaker_check.py                 # in another, from the repo root
 
 Then type a command and press Enter:
@@ -27,14 +27,14 @@ import sys
 from dotenv import load_dotenv
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path[:0] = [os.path.join(ROOT, "echo_server"), ROOT]
+sys.path[:0] = [os.path.join(ROOT, "otherworld"), ROOT]
 load_dotenv(os.path.join(ROOT, ".env"))
 
 import numpy as np
 import sounddevice as sd
 
 import echoes
-from local_ai import LocalAIClient
+from shared.local_clients import LocalAIClient
 
 LOCAL_AI_SERVER_URL = os.getenv(
     "LOCAL_AI_SERVER_URL", f"http://127.0.0.1:{os.getenv('LOCAL_AI_PORT', '8766')}"

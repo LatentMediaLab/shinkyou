@@ -52,8 +52,8 @@ sys.path.insert(0, ROOT)
 import sounddevice as sd
 
 import echoes
-import entity
-import voice
+import shards
+from shared.local_clients import LocalAIClient, QwenChatClient
 
 PORT = int(os.getenv("ECHO_PORT", "8765"))
 END_FADE_SECS = 2.0
@@ -157,8 +157,9 @@ class Session:
 
 class Echo:
     def __init__(self) -> None:
-        self.mind = entity.make_client(base_url=LOCAL_AI_SERVER_URL)
-        self.speaker = voice.make_client(base_url=LOCAL_AI_SERVER_URL)
+        # The local models on the Mac's own loopback, not LOCAL_AI_URL (the Pi's view).
+        self.mind = QwenChatClient(base_url=LOCAL_AI_SERVER_URL)
+        self.speaker = LocalAIClient(base_url=LOCAL_AI_SERVER_URL)
         self.lock = threading.Lock()
         self.session: Session | None = None
         # The speakers stay open as long as the echo wakes, the cave beneath
@@ -190,11 +191,11 @@ class Echo:
         def make() -> float | None:
             try:
                 try:
-                    fragments = echoes.shatter(self.mind, text, session.language)
+                    fragments = shards.shatter(self.mind, text, session.language)
                     echoes.note(f"echo shaped: {fragments[:60]!r}")
                 except Exception as e:
                     # The model could not shatter it: the echo still answers, plainer.
-                    fragments = echoes.shatter_by_hand(text, session.language)
+                    fragments = shards.shatter_by_hand(text, session.language)
                     echoes.note(
                         f"echo shaped by hand ({type(e).__name__}: {str(e)[:120]}): {fragments[:60]!r}"
                     )

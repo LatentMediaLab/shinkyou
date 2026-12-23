@@ -23,8 +23,8 @@ DIALOGUE = "dialogue"
 FAREWELL = "farewell"
 
 # The pipe the PiSugar button speaks through (pisugar_button.sh). It lives beside
-# the code, not in /tmp, where root may not write to a pipe the user owns.
-BUTTON_FIFO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "button.fifo")
+# main.py, not in /tmp, where root may not write to a pipe the user owns.
+BUTTON_FIFO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "button.fifo")
 _button_fd: int | None = None
 
 

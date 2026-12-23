@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, patch
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import magic
+from world import magic
 
 
 class FakeLight:
@@ -75,7 +75,7 @@ class TapoLightTests(unittest.TestCase):
             patch.dict(sys.modules, {"kasa": self.kasa}),
             patch.dict(magic.HOSTS, {magic.LIGHT: ["bulb"]}),
             patch.object(magic, "_light_order", 7),
-            patch("magic.asyncio.sleep", side_effect=send_new_command),
+            patch("world.magic.asyncio.sleep", side_effect=send_new_command),
             patch.object(magic, "_connect", new_callable=AsyncMock, return_value=self.device),
         ):
             asyncio.run(magic._fade_red(order=7, start=1, target=3, secs=1))

@@ -12,8 +12,8 @@ from unittest.mock import patch
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import tilt
-from control import DIALOGUE, IDLE, Session
+from world import tilt
+from world.control import DIALOGUE, IDLE, Session
 
 HELD = (0.0, 0.0, 1.0)
 FALLEN = (1.0, 0.0, 1.0)  # 45 degrees from HELD

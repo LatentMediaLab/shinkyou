@@ -25,15 +25,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from PIL import Image, ImageDraw
 
-import display
-from display import (
-    BUDGET_CJK_CHARS,
-    BUDGET_WORDS,
-    Display,
-    FONT_SIZES,
-    layout,
-    layout_vertical,
-)
+from panel import display, drawing, page
+from panel.across import layout
+from panel.columns import layout_vertical
+from panel.display import Display
+from panel.page import BUDGET_CJK_CHARS, BUDGET_WORDS, FONT_SIZES
 
 SAMPLE_EN = (
     "Have I not already placed the work in your hands? You ask for a door where "
@@ -67,9 +63,9 @@ def budget_report() -> None:
     """
     The budgets, weighed against the font itself. A budget is sound when words of
     that length stand without being cut: the floor size may be reached; TRIMMED
-    may not, and then the budget in display.py must be lowered.
+    may not, and then the budget in panel/page.py must be lowered.
     """
-    print(f"  panel {display.EPD_WIDTH}x{display.EPD_HEIGHT}, sizes {FONT_SIZES}")
+    print(f"  panel {page.EPD_WIDTH}x{page.EPD_HEIGHT}, sizes {FONT_SIZES}")
     cases = [
         ("ordinary", fill(ORDINARY, BUDGET_WORDS), f"{BUDGET_WORDS} words", True),
         ("ornate", fill(ORNATE, BUDGET_WORDS), f"{BUDGET_WORDS} words", True),
@@ -78,7 +74,7 @@ def budget_report() -> None:
     ]
     for name, text, label, must_fit in cases:
         # Japanese is weighed in columns, as it is written.
-        vertical = display.is_vertical(text)
+        vertical = page.is_vertical(text)
         pieces, font = (layout_vertical if vertical else layout)(text)
         joined = ("" if vertical else " ").join(pieces)
         trimmed = len(joined.replace(" ", "")) < len(text.replace(" ", ""))
@@ -98,21 +94,21 @@ def budget_report() -> None:
 def card() -> Image.Image:
     # Every ink and ground the ritual uses, and every flat colour, with its speed.
     grounds = [
-        (display.WHITE, display.BLACK, "answer"), (display.WHITE, display.BLACK, "prayer"),
-        (display.WHITE, display.RED, "greeting"), (display.BLACK, display.YELLOW, "farewell"),
-        (display.BLACK, display.WHITE, "received"),
+        (page.WHITE, page.BLACK, "answer"), (page.WHITE, page.BLACK, "prayer"),
+        (page.WHITE, page.RED, "greeting"), (page.BLACK, page.YELLOW, "farewell"),
+        (page.BLACK, page.WHITE, "received"),
     ]
-    image = Image.new("RGB", (display.EPD_WIDTH, display.EPD_HEIGHT), display.WHITE)
+    image = Image.new("RGB", (page.EPD_WIDTH, page.EPD_HEIGHT), page.WHITE)
     draw = ImageDraw.Draw(image)
-    f = display.font(28)
-    draw.text((16, 10), f"PANEL_SPEED={display.PANEL_SPEED}", font=f, fill=display.BLACK)
+    f = page.font(28)
+    draw.text((16, 10), f"PANEL_SPEED={display.PANEL_SPEED}", font=f, fill=page.BLACK)
     for i, (ground, ink, name) in enumerate(grounds):
         y = 60 + 62 * i
-        draw.rectangle((0, y, display.EPD_WIDTH, y + 60), fill=ground)
+        draw.rectangle((0, y, page.EPD_WIDTH, y + 60), fill=ground)
         draw.text((16, y + 12), f"祈りの言葉  {name}", font=f, fill=ink)
-    flat = [display.BLACK, display.WHITE, display.YELLOW, display.RED, display.BLUE, (0, 255, 0)]
+    flat = [page.BLACK, page.WHITE, page.YELLOW, page.RED, page.BLUE, (0, 255, 0)]
     for i, colour in enumerate(flat):
-        draw.rectangle((i * 67, 390, i * 67 + 66, display.EPD_HEIGHT), fill=colour)
+        draw.rectangle((i * 67, 390, i * 67 + 66, page.EPD_HEIGHT), fill=colour)
     return image
 
 
@@ -124,7 +120,7 @@ def quick_trial(cuts: list[int], unbroken: bool) -> None:
     # Begun and ended whole. The colours turn at each, as in the ritual.
     if not cuts or len(cuts) > QUICK_MOST or not all(100 <= ms <= 1000 for ms in cuts):
         sys.exit(f"  --quick takes 1 to {QUICK_MOST} times, each 100 to 1000 ms")
-    blank = Image.new("RGB", (display.EPD_WIDTH, display.EPD_HEIGHT), display.WHITE)
+    blank = Image.new("RGB", (page.EPD_WIDTH, page.EPD_HEIGHT), page.WHITE)
     with Display(mock=False) as panel:
         if panel.epd is None:
             return
@@ -132,10 +128,10 @@ def quick_trial(cuts: list[int], unbroken: bool) -> None:
             for i, ms in enumerate(cuts):
                 if i == 0 or not unbroken:
                     panel.paint(blank)
-                ink, ground = (display.BLACK, display.WHITE)[:: 1 if i % 2 else -1]
+                ink, ground = (page.BLACK, page.WHITE)[:: 1 if i % 2 else -1]
                 text = f"{ms} ms, screen {i + 1}\n\nTurn, and walk the corridor you have refused to see."
-                print(f"  {ms} ms, sent {'white on black' if ground == display.BLACK else 'black on white'}")
-                panel.paint(display.render_text(text, ink, ground), ms)
+                print(f"  {ms} ms, sent {'white on black' if ground == page.BLACK else 'black on white'}")
+                panel.paint(drawing.render_text(text, ink, ground), ms)
                 time.sleep(QUICK_HOLD_SECS)
         finally:
             panel.paint(blank)

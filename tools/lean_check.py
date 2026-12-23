@@ -28,8 +28,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 load_dotenv(os.path.join(ROOT, ".env"))
 
-import entity
-from display import unmarked
+from entity import oracle, screens
+from panel.phrases import unmarked
 
 DILEMMAS = {
     "partner": (("stay", "leave"), {
@@ -68,10 +68,10 @@ def dilemmas(mind, repeat: int) -> None:
         for lean, question in asks.items():
             verdicts: Counter[str] = Counter()
             for n in range(repeat):
-                prayer = unmarked(entity.invocation("en"))
-                answer = entity.entity_answers(mind, [], question, prayer, language="en",
+                prayer = unmarked(screens.invocation("en"))
+                answer = oracle.entity_answers(mind, [], question, prayer, language="en",
                                                manner=MANNERS[n % len(MANNERS)])
-                verdict = entity.generate(mind, JUDGE.format(a=a, b=b),
+                verdict = oracle.generate(mind, JUDGE.format(a=a, b=b),
                                           [{"role": "user", "content": answer}], 8, think=False)
                 verdict = verdict.strip().lower().strip(".")
                 verdicts[verdict] += 1
@@ -81,13 +81,13 @@ def dilemmas(mind, repeat: int) -> None:
 
 def conversation(mind, repeat: int) -> None:
     for n in range(repeat):
-        prayer = unmarked(entity.invocation("en"))
+        prayer = unmarked(screens.invocation("en"))
         manner = MANNERS[n % len(MANNERS)]
-        print(f"===== conversation {n + 1}: outlook {entity.outlook_for(prayer + manner)}", flush=True)
+        print(f"===== conversation {n + 1}: outlook {oracle.outlook_for(prayer + manner)}", flush=True)
         history: list[dict] = []
         for turn in CONVERSATION:
             began = time.monotonic()
-            answer = entity.entity_answers(mind, history, turn, prayer, language="en", manner=manner)
+            answer = oracle.entity_answers(mind, history, turn, prayer, language="en", manner=manner)
             print(f"SEEKER: {turn}\nGOD ({time.monotonic() - began:.0f}s): {answer}\n", flush=True)
 
 
@@ -97,7 +97,7 @@ if __name__ == "__main__":
     parser.add_argument("--conversation", type=int, default=0, metavar="N",
                         help="hold the conversation N times instead")
     args = parser.parse_args()
-    mind = entity.make_client()
+    mind = oracle.make_client()
     if args.conversation:
         conversation(mind, args.conversation)
     else:

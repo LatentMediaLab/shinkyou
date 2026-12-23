@@ -1,5 +1,5 @@
 """
-The Entity's words carried to the Mac (echo_server/), so it may answer them with
+The Entity's words carried to the Mac (otherworld/), so it may answer them with
 echoes on the speakers around the room.
 
 Each message goes in order, on a thread of its own, and never holds the ritual,

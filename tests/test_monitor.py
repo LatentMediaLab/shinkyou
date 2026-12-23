@@ -8,7 +8,7 @@ from unittest.mock import patch
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import monitor
+from world import monitor
 
 
 class MonitorTests(unittest.TestCase):

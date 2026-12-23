@@ -1,4 +1,4 @@
-"""Tests for the echo on the Mac (echo_server/echoes.py and server.py)."""
+"""Tests for the echo on the Mac (otherworld/echoes.py, shards.py and server.py)."""
 
 from __future__ import annotations
 
@@ -12,11 +12,12 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "echo_server"), str(ROOT)]
+sys.path[:0] = [str(ROOT / "otherworld"), str(ROOT)]
 
 import echoes
 import server
-from model_clients import QwenChatClient
+import shards
+from shared.local_clients import QwenChatClient
 
 ANSWER = (
     "You love her, and her barrenness does not erase that love; it deepens it. "
@@ -43,35 +44,35 @@ class ShatterTests(unittest.TestCase):
     def test_the_model_picks_the_phrases_and_they_are_cleaned(self) -> None:
         said = ("1. You love her\n- a path will open!\n“Take that step”\n**Why does she remain barren?**\n"
                 "a path will open\nthis line is far too long to be one haunting phrase")
-        self.assertEqual(echoes.haunting_phrases(Saying(said), ANSWER, "en"),
+        self.assertEqual(shards.haunting_phrases(Saying(said), ANSWER, "en"),
                          ["You love her", "a path will open", "Take that step",
                           "Why does she remain barren?"])
 
     def test_too_few_phrases_is_no_echo(self) -> None:
         with self.assertRaises(ValueError):
-            echoes.haunting_phrases(Saying("love\nlove"), ANSWER, "en")
+            shards.haunting_phrases(Saying("love\nlove"), ANSWER, "en")
 
     def test_the_echo_is_woven_of_the_phrases_alone(self) -> None:
         words = {w for p in PHRASES for w in p.split()}
         for seed in range(50):
-            echo = echoes.weave(PHRASES, "en", random.Random(seed))
+            echo = shards.weave(PHRASES, "en", random.Random(seed))
             self.assertLessEqual(set(echo.split()), words)
-            self.assertGreaterEqual(len(echo.split()), echoes.ECHO_WORDS[0])
-            self.assertLess(len(echo.split()), echoes.ECHO_WORDS[1] + 3 * 5)
+            self.assertGreaterEqual(len(echo.split()), shards.ECHO_WORDS[0])
+            self.assertLess(len(echo.split()), shards.ECHO_WORDS[1] + 3 * 5)
 
     def test_no_two_echoes_are_alike(self) -> None:
-        echoes_made = {echoes.weave(PHRASES, "en", random.Random(seed)) for seed in range(20)}
+        echoes_made = {shards.weave(PHRASES, "en", random.Random(seed)) for seed in range(20)}
         self.assertEqual(len(echoes_made), 20)
 
     def test_japanese_is_woven_by_characters(self) -> None:
         phrases = ["一年鳴らぬ電話", "沈黙は空ではない", "名があり", "開かれぬ扉を開けろ"]
         for seed in range(20):
-            echo = echoes.weave(phrases, "ja", random.Random(seed))
-            self.assertGreaterEqual(len(echo.replace(" ", "")), echoes.ECHO_CHARS[0])
+            echo = shards.weave(phrases, "ja", random.Random(seed))
+            self.assertGreaterEqual(len(echo.replace(" ", "")), shards.ECHO_CHARS[0])
 
     def test_by_hand_the_echo_is_woven_of_the_spoken_words(self) -> None:
         spoken = set(re.findall(r"[\w'’]+", ANSWER.lower()))
-        self.assertLessEqual(set(echoes.shatter_by_hand(ANSWER, "en").split()), spoken)
+        self.assertLessEqual(set(shards.shatter_by_hand(ANSWER, "en").split()), spoken)
 
 
 class LoopTests(unittest.TestCase):
@@ -117,9 +118,9 @@ class StubPlayer:
 
 class HeldEchoTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.saved = echoes.shatter, echoes.speak, echoes.distort
+        self.saved = shards.shatter, echoes.speak, echoes.distort
         self.slow = 0.0
-        echoes.shatter = lambda mind, text, language: "fragments fragments"
+        shards.shatter = lambda mind, text, language: "fragments fragments"
         echoes.speak = lambda *args: time.sleep(self.slow) or b""
         echoes.distort = lambda pcm: np.zeros(echoes.SAMPLE_RATE * 4, dtype="float32")
         self.echo = server.Echo.__new__(server.Echo)
@@ -128,7 +129,7 @@ class HeldEchoTests(unittest.TestCase):
         self.echo.session = server.Session("voice", "en", self.player)
 
     def tearDown(self) -> None:
-        echoes.shatter, echoes.speak, echoes.distort = self.saved
+        shards.shatter, echoes.speak, echoes.distort = self.saved
 
     def test_a_held_echo_is_made_but_unheard_until_released(self) -> None:
         self.assertEqual(self.echo.utter("words", hold="a1", by=10.0), 4.0)

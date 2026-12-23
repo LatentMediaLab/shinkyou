@@ -7,7 +7,7 @@
 #   long tap    → i   break the ritual and begin again
 # The tap interface does not report press/release, so speech cannot use hold-to-speak.
 #
-# main.py opens button.fifo beside this script while it wakes (control.button_pipe).
+# main.py opens button.fifo beside this script while it wakes (world/control.py, button_pipe).
 
 case "$1" in
     single) key=o ;;

@@ -17,13 +17,13 @@ from typing import TYPE_CHECKING
 import numpy as np
 import sounddevice as sd
 
-import monitor
+from world import monitor
 import soundfile as sf
 from scipy.signal import resample as sp_resample
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
-    from control import Session
+    from world.control import Session
 
 # A question is heard at 16 kHz, as speech recognition wishes. The prayer at
 # 44.1 kHz, for the voice is borrowed from it and must be heard in full.
@@ -36,10 +36,8 @@ SOUND_GAIN = 3.0
 # A press right after a recording begins is the press that began it, and ends nothing.
 START_GRACE_SECS = 0.6
 
-BELLS = [
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "bells", f"Bonsho04-{n}.mp3")
-    for n in range(1, 5)
-]
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BELLS = [os.path.join(ROOT, "assets", "bells", f"Bonsho04-{n}.mp3") for n in range(1, 5)]
 
 
 def _device(name: str) -> int | str | None:

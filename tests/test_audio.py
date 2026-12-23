@@ -11,7 +11,7 @@ import soundfile as sf
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from audio import NO_BED, SOUND_GAIN, _frame, trim_reference_silence
+from sound.audio import NO_BED, SOUND_GAIN, _frame, trim_reference_silence
 
 
 class VoiceGainTests(unittest.TestCase):
